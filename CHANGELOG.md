@@ -2,6 +2,12 @@
 
 All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
 
+## [1.3.1] - 2026-12-14
+### Added
+- **CurseForge & GitHub Releases Packaging:** Added official CurseForge metadata (`X-Curse-Project-ID`, `Category`, `IconTexture`), `.pkgmeta`, and automated GitHub Actions packaging so each release publishes a ready-to-extract `.zip` archive to both CurseForge and GitHub Releases.
+
+---
+
 ## [1.3.0] - 2026-12-13
 ### Added
 - **Auctionator Selling Tab Integration:** Dropit now highlights items directly inside Auctionator's **Selling** tab (`AuctionatorSellingFrame.BagListing.View.ScrollBox`) — Blue AH tint with animated orbit for AH-worthy items, Green static tint for Vendor items, and bottom-left gold padlocks for locked items — completely taint-free without modifying Auctionator.

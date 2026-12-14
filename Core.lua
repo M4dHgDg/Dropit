@@ -5,7 +5,7 @@ ns.Dropit = Dropit
 _G.Dropit = Dropit
 
 Dropit.ADDON_NAME = ADDON_NAME
-Dropit.VERSION = "1.3.0"
+Dropit.VERSION = "1.3.1"
 
 -- 12.0 / Forever 1.60.1 combat & instance secret-value guard
 Dropit.IsSecret = issecretvalue or function() return false end
