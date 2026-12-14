@@ -1,0 +1,14 @@
+# macOS & OS files
+.DS_Store
+Thumbs.db
+
+# Local reference folders & screenshots (never push to GitHub)
+KeepOrToss/
+K*pek/
+*.png
+*.jpg
+*.jpeg
+
+# Packager / build output
+.release/
+*.zip

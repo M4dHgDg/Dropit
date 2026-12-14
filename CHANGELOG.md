@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
+
+## [1.3.0] - 2026-12-13
+### Added
+- **Auctionator Selling Tab Integration:** Dropit now highlights items directly inside Auctionator's **Selling** tab (`AuctionatorSellingFrame.BagListing.View.ScrollBox`) — Blue AH tint with animated orbit for AH-worthy items, Green static tint for Vendor items, and bottom-left gold padlocks for locked items — completely taint-free without modifying Auctionator.
+- **Auctionator Selling Tooltips:** Hovering items inside Auctionator's Selling tab now also displays Dropit's Vendor / AH recommendation lines.
+- **Poor (Grey) Item AH Pricing Option:** Added `Include Poor (grey) items in AH pricing` (enabled by default, configurable in Settings) so Poor items with profitable Auction House prices are evaluated and displayed instead of being skipped.
+
+### Changed
+- **Reagent Bag Split Behavior:** Re-enabled the **Reagent Bag (Bag 5)** for Sell Helper overlays, Auctionator Selling tab, tooltips, and item locking, while keeping **Drop Helper, Drop List, Loot Swap, and general free-slot counting strictly restricted to general bags** so Dropit never suggests dropping a Reagent Bag item that wouldn't free a general bag slot.
+- **Idle Animation Optimization:** Orbit and Pulse animations now check `IsVisible()` instead of only `IsShown()`, dropping to 0% CPU whenever parent bag or Auction House frames are hidden.
+
+---
+
+## [1.2.0] - 2026-12-13
+### Added
+- **Smart Quest Intelligence (`QuestIntel.lua`):** Integrates asynchronously with `QuestieDB` (`LibQuestieDB` v2) and live `C_QuestLog` scanning to detect leftover completed quest items and abandoned grey quest items (ranking them #1 to drop at 0 value), protect active quest items, and display quest status in tooltips.
+- **Full-Bag Loot Swap Card (`LootSwap.lua`):** Appears beside `LootFrame` only when bags are completely full and incoming loot won't fit:
+  - Prioritizes **zero-loss space savers** first (`COMBINE` partial stacks and `MOVE` crafting reagents / specialty items to Reagent or Specialty bags).
+  - Shows side-by-side **DROP vs. LOOT** stack value comparisons (`Worth making room (+X)`, `Even trade`, `Not worth it (-X loss)`, `Quest Item`) with 2-click safety confirmation for valuable items and `Next Bag Item` cycling.
+- **WoW Forever 1.60.1 Stability & Tool IDs:** Added `issecretvalue` (`Dropit.IsSecret`) combat/instance safety guards and WoW Forever profession tool IDs (`6206`, `12384`, `13503`, `259229`, `269716`, `285280`, `285281`).
+
+### Changed
+- **Lock Shortcut:** Changed item lock/unlock shortcut from `Ctrl + Left-Click` to **`Ctrl + Shift + Left-Click`** so plain `Ctrl + Left-Click` remains free for the Dressing Room and `Shift + Left-Click` remains free for stack splitting and chat links.
+
+---
+
+## [1.1.0] - 2026-12-13
+### Added
+- **Blizzard Native Settings Panel (`Settings.lua`):** Full configuration panel under `Esc -> Options -> AddOns -> Dropit` with free-slot threshold slider & presets (`5`, `10`, `20`, `40`, `Always`), live animated Drop Theme preview, AH & Vendor color swatches, opacity slider, and quick unlock/clear actions.
+- **Draggable Minimap Button (`MinimapButton.lua`):** Left-Click opens Settings, Right-Click toggles `/dropit` list window, `Shift + Left-Click` toggles Sell Helper.
+- **Selectable Animated Drop Themes:** Soft Red, Blue Orbit, Red Orbit, Gold Orbit, Blue Pulse, and Red Pulse.
+- **Context Animated Orbit:** Automatically orbits Vendor items while a Shop is open and AH items while the Auction House is open (using your configured colors).
+- **Minimum AH Copper Profit Filter:** Configurable Gold / Silver / Copper minimum total stack profit (default `20c`) alongside percentage margin (`+10%`) to avoid listing tiny-margin items on the AH.
+- **Expanded Item Protections:** Protects gathering/profession tools, Rogue poisons & powders, class-specific spell reagents (Priest, Shaman, Mage, Druid, Paladin, Warlock, Hunter ammo), First Aid bandages & anti-venom, and Engineering bombs/explosives (including *Goblin Fishing Pole* without false-matching non-explosives).
+
+### Changed
+- **Default Colors & Visibility:** Swapped defaults to **Blue = AH** and **Green = Vendor**, changed default highlight style to **Tint + Border (`BOTH`)** at 35% configurable opacity, and localized the entire addon UI, tooltips, settings, and documentation to English.
+- **Bag Button Layering:** Dynamically raises the in-bag `AH / V` button above `ContainerFrameCombinedBags.NineSlice` (`FrameLevel 500`) and `CloseButton` so it stays reliably visible.
+
+---
+
+## [1.0.0] - 2026-12-13
+### Added
+- Initial release for **World of Warcraft: Forever 1.60.1** (`Interface: 16001`).
+- Silent in-bag cheapest-stack Drop Helper (evaluates full stack value `unit value * stack count`, never auto-opens popups).
+- In-bag `AH / V` Sell Helper toggle with Auctionator, TradeSkillMaster, and passive `C_AuctionHouse` cache pricing.
+- Shop & Buyback window overlays (highlighting profitable vendor-to-AH flips) and Baganator corner widget support.
+- Manual `/dropit` overview window and item tooltip price breakdown.

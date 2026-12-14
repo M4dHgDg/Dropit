@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: |cFFFFD100Dropit|r
+## Notes: Smart low-bag-space drop helper, Loot Swap card & AH/Vendor sell colorizer for WoW Forever 1.60.1
+## Author: M4dHgDg
+## Version: 1.3.0
+## Category: Bags & Inventory
+## IconTexture: Interface\Icons\INV_Misc_Bag_08
+## X-Curse-Project-ID: 1874778
+## SavedVariables: DropitDB
+## SavedVariablesPerCharacter: DropitCharDB
+## OptionalDeps: Auctionator, TradeSkillMaster, Baganator, QuestieDB
+
+Core.lua
+QuestIntel.lua
+Pricing.lua
+Scanner.lua
+BagOverlay.lua
+Settings.lua
+MinimapButton.lua
+LootSwap.lua
+UI.lua

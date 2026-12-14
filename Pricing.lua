@@ -1,0 +1,352 @@
+local _, ns = ...
+local Dropit = ns.Dropit
+
+local Pricing = {}
+Dropit.Pricing = Pricing
+
+local AH_CACHE_MAX_AGE_SECONDS = 14 * 24 * 60 * 60 -- 14 days
+local QUEST_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Questitem) or 12
+local KEY_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Key) or 13
+
+function Pricing:GetRealmCache()
+    if not Dropit.db then
+        return nil
+    end
+    Dropit.db.ahCache = Dropit.db.ahCache or {}
+    local key = Dropit:GetRealmKey()
+    Dropit.db.ahCache[key] = Dropit.db.ahCache[key] or {}
+    return Dropit.db.ahCache[key]
+end
+
+function Pricing:SaveCachePrice(itemID, copper)
+    if not itemID or not copper or copper <= 0 then
+        return
+    end
+    local cache = self:GetRealmCache()
+    if not cache then
+        return
+    end
+    cache[itemID] = {
+        price = math.floor(copper),
+        time = time and time() or 0,
+    }
+end
+
+function Pricing:GetCacheEntryCount()
+    local cache = self:GetRealmCache()
+    if not cache then
+        return 0
+    end
+    local count = 0
+    for _ in pairs(cache) do
+        count = count + 1
+    end
+    return count
+end
+
+function Pricing:GetActivePriceSourcesSummary()
+    local sources = {}
+    if Auctionator and Auctionator.API and Auctionator.API.v1 then
+        sources[#sources + 1] = "Auctionator"
+    end
+    if TSM_API and TSM_API.GetCustomPriceValue then
+        sources[#sources + 1] = "TSM"
+    end
+    local cached = self:GetCacheEntryCount()
+    if cached > 0 then
+        sources[#sources + 1] = string.format("AH Cache (%d)", cached)
+    end
+    if #sources == 0 then
+        return "None (Vendor only)"
+    end
+    return table.concat(sources, ", ")
+end
+
+-- Returns unitAHPrice (copper) or nil, sourceName or nil
+function Pricing:GetAuctionPrice(itemLink, itemID)
+    -- 1. Auctionator API v1 (most popular on WoW Forever 1.60.1)
+    if Auctionator and Auctionator.API and Auctionator.API.v1 then
+        local api = Auctionator.API.v1
+        if itemLink and api.GetAuctionPriceByItemLink then
+            local ok, price = pcall(api.GetAuctionPriceByItemLink, Dropit.ADDON_NAME, itemLink)
+            if ok and type(price) == "number" and price > 0 then
+                return price, "Auctionator"
+            end
+        end
+        if itemID and api.GetAuctionPriceByItemID then
+            local ok, price = pcall(api.GetAuctionPriceByItemID, Dropit.ADDON_NAME, itemID)
+            if ok and type(price) == "number" and price > 0 then
+                return price, "Auctionator"
+            end
+        end
+    end
+
+    -- 2. TradeSkillMaster (TSM) API
+    if TSM_API and TSM_API.GetCustomPriceValue then
+        local itemString = nil
+        if itemLink and TSM_API.ToItemString then
+            local ok, str = pcall(TSM_API.ToItemString, itemLink)
+            if ok and str then
+                itemString = str
+            end
+        end
+        if not itemString and itemID then
+            itemString = "i:" .. tostring(itemID)
+        end
+        if itemString then
+            local ok, price = pcall(TSM_API.GetCustomPriceValue, "dbminbuyout", itemString)
+            if ok and type(price) == "number" and price > 0 then
+                return price, "TSM"
+            end
+            ok, price = pcall(TSM_API.GetCustomPriceValue, "dbmarket", itemString)
+            if ok and type(price) == "number" and price > 0 then
+                return price, "TSM"
+            end
+        end
+    end
+
+    -- 3. Dropit's own passive C_AuctionHouse cache
+    if itemID then
+        local cache = self:GetRealmCache()
+        local entry = cache and cache[itemID]
+        if entry and entry.price and entry.price > 0 then
+            local now = time and time() or 0
+            if now == 0 or not entry.time or (now - entry.time) <= AH_CACHE_MAX_AGE_SECONDS then
+                return entry.price, "AH Cache"
+            end
+        end
+    end
+
+    return nil, nil
+end
+
+-- Classifies a bag item into:
+--   "AH"     -> Tradeable, Common+, AH beats Vendor by >= ahProfitPercent AND >= ahMinProfitCopper
+--   "VENDOR" -> Sellable at vendor (Soulbound, Poor quality, or AH doesn't beat thresholds)
+--   "NONE"   -> Unsellable / Quest item / Soul Shard / Hearthstone / Key / Profession Tool / First Aid
+function Pricing:ClassifyItem(item)
+    local result = {
+        category = "NONE",
+        reason = "Unsellable",
+        vendorUnit = 0,
+        vendorTotal = 0,
+        ahUnit = nil,
+        ahNetUnit = nil,
+        ahRawTotal = 0,
+        ahNetTotal = 0,
+        ahSource = nil,
+        ahDiffPct = nil,
+        effectiveUnit = 0,
+        effectiveTotal = 0,
+        valueSource = "Vendor",
+    }
+
+    if not item or not item.itemID then
+        return result
+    end
+
+    local itemID = item.itemID
+    local quality = item.quality
+    if quality == nil then
+        quality = 1
+    end
+    local stackCount = item.stackCount or 1
+    if stackCount < 1 then
+        stackCount = 1
+    end
+
+    -- Hard-excluded unsellable / special items (Soul Shard, Hearthstone, Quest items, Keys, Profession Tools, First Aid)
+    if Dropit.UNSELLABLE_ITEMS[itemID]
+        or item.isQuestItem
+        or item.classID == QUEST_CLASS_ID
+        or item.classID == KEY_CLASS_ID
+        or Dropit:IsProfessionTool(itemID, item.classID, item.subclassID, item.equipLoc, item.name)
+        or Dropit:IsFirstAidItem(itemID, item.classID, item.subclassID, item.name, quality)
+    then
+        if item.isQuestItem or item.classID == QUEST_CLASS_ID then
+            result.reason = "Quest Item"
+        elseif itemID == 6265 then
+            result.reason = "Soul Shard"
+        elseif Dropit:IsFirstAidItem(itemID, item.classID, item.subclassID, item.name, quality) then
+            result.reason = "First Aid"
+        elseif Dropit:IsProfessionTool(itemID, item.classID, item.subclassID, item.equipLoc, item.name) then
+            result.reason = "Profession Tool"
+        end
+        return result
+    end
+
+    local vendorUnit = 0
+    if not item.hasNoValue and item.vendorUnit and item.vendorUnit > 0 then
+        vendorUnit = item.vendorUnit
+    end
+    local vendorTotal = vendorUnit * stackCount
+
+    result.vendorUnit = vendorUnit
+    result.vendorTotal = vendorTotal
+
+    -- Soulbound items are never recommended for AH; Poor (grey) items are included when enabled
+    local includePoor = (Dropit.db == nil) or (Dropit.db.includePoorInAH ~= false)
+    local canAuction = (not item.isBound) and (includePoor or quality >= 1)
+    local ahUnit, ahSource = nil, nil
+    if canAuction then
+        ahUnit, ahSource = self:GetAuctionPrice(item.itemLink, itemID)
+    end
+
+    -- If neither vendorable nor auctionable with a known price -> unsellable (do not color)
+    if vendorUnit <= 0 and (not ahUnit or ahUnit <= 0) then
+        result.reason = "Unsellable"
+        return result
+    end
+
+    local includeCut = (Dropit.db == nil) or (Dropit.db.includeAHCut ~= false)
+    local cutFactor = includeCut and 0.95 or 1.0
+    local profitPct = (Dropit.db and Dropit.db.ahProfitPercent) or 10
+    local minProfitCopper = (Dropit.db and Dropit.db.ahMinProfitCopper)
+    if minProfitCopper == nil then
+        minProfitCopper = 20
+    end
+    local requiredFactor = 1 + (profitPct / 100)
+
+    if ahUnit and ahUnit > 0 then
+        local ahNetUnit = math.floor(ahUnit * cutFactor + 0.5)
+        result.ahUnit = ahUnit
+        result.ahNetUnit = ahNetUnit
+        result.ahRawTotal = ahUnit * stackCount
+        result.ahNetTotal = ahNetUnit * stackCount
+        result.ahSource = ahSource
+
+        if vendorUnit <= 0 then
+            if result.ahNetTotal >= minProfitCopper then
+                result.category = "AH"
+                result.reason = "AH (no vendor price)"
+                result.effectiveUnit = ahNetUnit
+                result.effectiveTotal = result.ahNetTotal
+                result.valueSource = "AH"
+            else
+                result.category = "NONE"
+                result.reason = "Below min AH profit"
+                result.effectiveUnit = ahNetUnit
+                result.effectiveTotal = result.ahNetTotal
+                result.valueSource = "AH"
+            end
+            return result
+        end
+
+        local diffPct = math.floor(((ahNetUnit - vendorUnit) / vendorUnit) * 100 + 0.5)
+        local stackProfitCopper = result.ahNetTotal - vendorTotal
+        result.ahDiffPct = diffPct
+        result.ahProfitCopper = stackProfitCopper
+
+        local meetsPercent = ahNetUnit >= (vendorUnit * requiredFactor)
+        local meetsCopper = stackProfitCopper >= minProfitCopper
+
+        if meetsPercent and meetsCopper then
+            result.category = "AH"
+            result.reason = string.format("AH (+%d%%)", diffPct)
+            result.effectiveUnit = ahNetUnit
+            result.effectiveTotal = result.ahNetTotal
+            result.valueSource = "AH"
+            return result
+        else
+            result.category = "VENDOR"
+            if meetsPercent and not meetsCopper then
+                result.reason = string.format("Vendor (gain < %dc min)", minProfitCopper)
+            else
+                result.reason = string.format("Vendor (AH %+d%% < +%d%%)", diffPct, profitPct)
+            end
+            if result.ahNetTotal > vendorTotal then
+                result.effectiveUnit = ahNetUnit
+                result.effectiveTotal = result.ahNetTotal
+                result.valueSource = "AH"
+            else
+                result.effectiveUnit = vendorUnit
+                result.effectiveTotal = vendorTotal
+                result.valueSource = "Vendor"
+            end
+            return result
+        end
+    end
+
+    -- Vendor-only (soulbound, grey, or no AH price available)
+    result.category = "VENDOR"
+    result.effectiveUnit = vendorUnit
+    result.effectiveTotal = vendorTotal
+    result.valueSource = "Vendor"
+
+    if item.isBound then
+        result.reason = "Vendor (Soulbound)"
+    elseif quality == 0 then
+        result.reason = "Vendor (Poor)"
+    else
+        result.reason = "Vendor (no AH data)"
+    end
+
+    return result
+end
+
+-- Passive C_AuctionHouse listener so Dropit learns AH prices organically on WoW Forever 1.60.1
+function Pricing:Init()
+    if not CreateFrame or not C_AuctionHouse then
+        return
+    end
+    if self.ahFrame then
+        return
+    end
+
+    local f = CreateFrame("Frame")
+    self.ahFrame = f
+
+    local events = {
+        "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+        "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+        "COMMODITY_SEARCH_RESULTS_UPDATED",
+        "ITEM_SEARCH_RESULTS_UPDATED",
+    }
+    for _, ev in ipairs(events) do
+        pcall(f.RegisterEvent, f, ev)
+    end
+
+    f:SetScript("OnEvent", function(_, event, arg1)
+        if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+            if C_AuctionHouse.GetBrowseResults then
+                local results = C_AuctionHouse.GetBrowseResults()
+                if type(results) == "table" then
+                    for _, res in ipairs(results) do
+                        if res and res.itemKey and res.itemKey.itemID and res.minPrice and res.minPrice > 0 then
+                            Pricing:SaveCachePrice(res.itemKey.itemID, res.minPrice)
+                        end
+                    end
+                end
+            end
+        elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" and type(arg1) == "table" then
+            for _, res in ipairs(arg1) do
+                if res and res.itemKey and res.itemKey.itemID and res.minPrice and res.minPrice > 0 then
+                    Pricing:SaveCachePrice(res.itemKey.itemID, res.minPrice)
+                end
+            end
+        elseif event == "COMMODITY_SEARCH_RESULTS_UPDATED" and arg1 then
+            local itemID = arg1
+            if C_AuctionHouse.GetNumCommoditySearchResults and C_AuctionHouse.GetCommoditySearchResultInfo then
+                local num = C_AuctionHouse.GetNumCommoditySearchResults(itemID)
+                if num and num > 0 then
+                    local info = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, 1)
+                    if info and info.unitPrice and info.unitPrice > 0 then
+                        Pricing:SaveCachePrice(itemID, info.unitPrice)
+                    end
+                end
+            end
+        elseif event == "ITEM_SEARCH_RESULTS_UPDATED" and type(arg1) == "table" and arg1.itemID then
+            local itemKey = arg1
+            if C_AuctionHouse.GetNumItemSearchResults and C_AuctionHouse.GetItemSearchResultInfo then
+                local num = C_AuctionHouse.GetNumItemSearchResults(itemKey)
+                if num and num > 0 then
+                    local info = C_AuctionHouse.GetItemSearchResultInfo(itemKey, 1)
+                    local buyout = info and (info.buyoutAmount or info.unitPrice)
+                    if buyout and buyout > 0 then
+                        Pricing:SaveCachePrice(itemKey.itemID, buyout)
+                    end
+                end
+            end
+        end
+    end)
+end
