@@ -2,6 +2,12 @@
 
 All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
 
+## [1.3.4] - 2026-12-15
+### Fixed
+- **Animated Circular Red Orbit Minimap Button:** Replaced the external TGA + alpha-mask Minimap icon (which rendered solid white on WoW Forever 1.60.1) with a native built-in backpack icon over a dark crimson circle surrounded by two glowing animated red comet sparks orbiting clockwise around the circular button rim — matching Dropit's signature drop highlight with zero external texture dependencies.
+
+---
+
 ## [1.3.3] - 2026-12-15
 ### Added
 - **Custom Dropit Icon (`Media/Icon.tga`):** Bundled the custom 128x128 Dropit artwork for both the Minimap button and WoW's AddOn List (`IconTexture`).
