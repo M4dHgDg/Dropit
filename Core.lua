@@ -5,7 +5,7 @@ ns.Dropit = Dropit
 _G.Dropit = Dropit
 
 Dropit.ADDON_NAME = ADDON_NAME
-Dropit.VERSION = "1.3.4"
+Dropit.VERSION = "1.3.5"
 
 -- 12.0 / Forever 1.60.1 combat & instance secret-value guard
 Dropit.IsSecret = issecretvalue or function() return false end
@@ -36,7 +36,9 @@ Dropit.DEFAULTS = {
     overlayOpacity = 0.35,           -- Translucent color fill opacity (0.10 - 0.75, default 35%)
     showCornerTags = false,          -- Optional tiny "AH" / "V" corner text badge
     showMinimapButton = true,        -- Show draggable Dropit button around the Minimap
+    minimapOrbitAnimation = true,    -- Show animated circular red orbit around the Minimap button
     minimapAngle = 225,              -- Saved angle around Minimap (degrees)
+    minimapIcon = { hide = false, minimapPos = 225 }, -- LibDBIcon-1.0 saved state
     configVersion = 2,               -- Internal migration version
     position = nil,                  -- Saved frame position { point, relativePoint, x, y }
     ignoredItems = {},               -- [itemID] = true (excluded from Drop Helper suggestions)

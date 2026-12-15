@@ -696,6 +696,19 @@ function SettingsPanel:Init()
     )
     addRefresher(function() cbPoorAH:Refresh() end)
 
+    local cbMinimapOrbit = CreateCheckbox(
+        panel, 286, -498,
+        "Animate red orbit on Minimap button",
+        function() return Dropit.db and Dropit.db.minimapOrbitAnimation ~= false end,
+        function(v)
+            Dropit.db.minimapOrbitAnimation = v
+            if Dropit.MinimapButton then
+                Dropit.MinimapButton:UpdateOrbitVisibility()
+            end
+        end
+    )
+    addRefresher(function() cbMinimapOrbit:Refresh() end)
+
     -- =================================================================
     -- SECTION 3: LOCKS & ACTIONS
     -- =================================================================

@@ -2,6 +2,15 @@
 
 All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
 
+## [1.3.5] - 2026-12-15
+### Added
+- **Minimap Orbit Toggle Setting:** Added `Animate red orbit on Minimap button` in Settings (`Esc -> Options -> AddOns -> Dropit`) so players who prefer a clean static Minimap icon can disable the orbiting red sparks at 0% CPU.
+
+### Fixed
+- **Leatrix Plus / LibDBIcon-1.0 Minimap Compatibility:** `MinimapButton.lua` now registers via standard `LibDataBroker-1.1` + `LibDBIcon-1.0` whenever available (fixing Leatrix Plus replacing custom Minimap buttons with a blank `LeaPlusCustomIcon` placeholder), while attaching Dropit's animated circular red comet orbit directly onto the `LibDBIcon10_Dropit` button — with a clean standalone fallback when LibDBIcon is absent.
+
+---
+
 ## [1.3.4] - 2026-12-15
 ### Fixed
 - **Animated Circular Red Orbit Minimap Button:** Replaced the external TGA + alpha-mask Minimap icon (which rendered solid white on WoW Forever 1.60.1) with a native built-in backpack icon over a dark crimson circle surrounded by two glowing animated red comet sparks orbiting clockwise around the circular button rim — matching Dropit's signature drop highlight with zero external texture dependencies.
