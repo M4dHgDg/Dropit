@@ -4,7 +4,7 @@ local Dropit = ns.Dropit
 local MinimapButton = {}
 Dropit.MinimapButton = MinimapButton
 
-local BAG_ICON_FILE_ID = 133633 -- Classic WoW backpack/bag icon (INV_Misc_Bag_08)
+local DROPIT_ICON_TEXTURE = "Interface\\AddOns\\Dropit\\Media\\Icon"
 
 local function GetMinimapRadius()
     if Minimap and Minimap.GetWidth then
@@ -57,14 +57,21 @@ function MinimapButton:Init()
     bg:SetColorTexture(0.06, 0.06, 0.09, 0.92)
 
     local icon = btn:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(18, 18)
+    icon:SetSize(20, 20)
     icon:SetPoint("CENTER", btn, "CENTER", 0, 1)
-    icon:SetTexture(BAG_ICON_FILE_ID)
+    icon:SetTexture(DROPIT_ICON_TEXTURE)
     if icon.SetTexCoord then
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
     end
-    if icon.SetMask then
-        pcall(icon.SetMask, icon, "Interface\\CharacterFrame\\TempPortraitAlphaMask")
+    if btn.CreateMaskTexture and icon.AddMaskTexture then
+        local mask = btn:CreateMaskTexture()
+        mask:SetAllPoints(icon)
+        mask:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        icon:AddMaskTexture(mask)
+        if bg.AddMaskTexture then
+            bg:AddMaskTexture(mask)
+        end
+        btn.mask = mask
     end
     btn.icon = icon
 

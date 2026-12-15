@@ -2,6 +2,15 @@
 
 All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
 
+## [1.3.3] - 2026-12-15
+### Added
+- **Custom Dropit Icon (`Media/Icon.tga`):** Bundled the custom 128x128 Dropit artwork for both the Minimap button and WoW's AddOn List (`IconTexture`).
+
+### Fixed
+- **Blank Minimap Button Icon:** Fixed the Minimap button appearing blank on WoW Forever 1.60.1 (12.0 engine) by replacing the incompatible `Texture:SetMask` call with Blizzard's proper `CreateMaskTexture` + `AddMaskTexture` circular mask API.
+
+---
+
 ## [1.3.2] - 2026-12-15
 ### Added
 - **Uncommon+ Unpriced Loot Protection (`LootSwap`):** When incoming loot is **Uncommon (Green) or better** with **no AH price data** (or **Rare/Epic+**) and its vendor value is lower than your cheapest bag item, Dropit now warns you that it may be worth more on the AH instead of calling it a loss, and requires a 2-click **`Leave Behind -> Confirm Leave?`** confirmation before abandoning it.
