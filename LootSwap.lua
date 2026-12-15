@@ -4,7 +4,7 @@ local Dropit = ns.Dropit
 local LootSwap = {}
 Dropit.LootSwap = LootSwap
 
-local CARD_WIDTH = 316
+local CARD_WIDTH = 340
 local CARD_HEIGHT = 178
 local LOOT_TYPE_ITEM = (Enum and Enum.LootSlotType and Enum.LootSlotType.Item) or LOOT_SLOT_ITEM or 1
 local CONFIRM_TIMEOUT = 5.0
@@ -16,8 +16,32 @@ local state = {
     lootIndex = 1,
     armedKey = nil,
     armedUntil = 0,
+    armedLeaveKey = nil,
+    armedLeaveUntil = 0,
     currentPlan = nil,
+    failedMoves = {},
+    skippedLootSlots = {},
 }
+
+local QUALITY_NAMES = {
+    [0] = "Poor",
+    [1] = "Common",
+    [2] = "Uncommon",
+    [3] = "Rare",
+    [4] = "Epic",
+    [5] = "Legendary",
+}
+
+local function MakeSaverKey(sv)
+    if not sv then return "" end
+    return string.format("%s:%d:%d->%d:%d:%d",
+        tostring(sv.kind or ""),
+        tonumber(sv.fromBag) or -1,
+        tonumber(sv.fromSlot) or -1,
+        tonumber(sv.toBag) or -1,
+        tonumber(sv.toSlot) or -1,
+        tonumber(sv.itemID) or 0)
+end
 
 local function GetStaticItemInfo(spec)
     if C_Item and C_Item.GetItemInfo then
@@ -36,6 +60,7 @@ function LootSwap:ScanNonFittingLoot()
 
     local numLoot = GetNumLootItems() or 0
     for slot = 1, numLoot do
+        if not state.skippedLootSlots[slot] then
         local slotType = GetLootSlotType and GetLootSlotType(slot) or LOOT_TYPE_ITEM
         if slotType == LOOT_TYPE_ITEM then
             local icon, name, quantity, _, quality, locked, isQuestItem, questID = GetLootSlotInfo(slot)
@@ -81,6 +106,7 @@ function LootSwap:ScanNonFittingLoot()
                 end
             end
         end
+        end
     end
 
     table.sort(nonFitting, function(a, b)
@@ -119,8 +145,14 @@ function LootSwap:BuildPlan()
     if state.lootIndex > needed then state.lootIndex = 1 end
     local targetLoot = nonFitting[state.lootIndex]
 
-    -- 1. Zero-loss space savers ALWAYS come first!
-    local savers = Dropit.Scanner:FindSpaceSavers()
+    -- 1. Zero-loss space savers ALWAYS come first (skip any transfer rejected by the server this session)
+    local rawSavers = Dropit.Scanner:FindSpaceSavers()
+    local savers = {}
+    for _, sv in ipairs(rawSavers) do
+        if not state.failedMoves[MakeSaverKey(sv)] then
+            savers[#savers + 1] = sv
+        end
+    end
     if #savers > 0 then
         local saver = savers[1]
         return {
@@ -149,6 +181,12 @@ function LootSwap:BuildPlan()
     local dropVal = (dropItem.pricing and dropItem.pricing.effectiveTotal) or 0
     local delta = lootVal - dropVal
 
+    local lootQuality = targetLoot.quality or 1
+    local lootMissingAH = (not targetLoot.isBound)
+        and (not targetLoot.pricing or not targetLoot.pricing.ahUnit or targetLoot.pricing.ahUnit <= 0)
+    local isUnpricedValuable = (lootQuality >= 2) and lootMissingAH
+    local isHighQualityLoot = (lootQuality >= 3)
+
     local verdictKind
     if targetLoot.isQuestItem then
         verdictKind = "QUEST"
@@ -156,6 +194,8 @@ function LootSwap:BuildPlan()
         verdictKind = "WORTH"
     elseif delta == 0 then
         verdictKind = "EVEN"
+    elseif isUnpricedValuable or isHighQualityLoot then
+        verdictKind = "UNKNOWN_AH"
     else
         verdictKind = "LOSS"
     end
@@ -166,6 +206,7 @@ function LootSwap:BuildPlan()
         loot = targetLoot,
         delta = delta,
         verdictKind = verdictKind,
+        lootMissingAH = lootMissingAH,
         candidateIndex = state.candidateIndex,
         candidateCount = #candidates,
         slotsNeeded = needed - free,
@@ -214,7 +255,7 @@ end
 
 local function CreateItemTile(parent)
     local tile = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    tile:SetSize(128, 66)
+    tile:SetSize(140, 66)
     tile:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
         edgeFile = "Interface\\Buttons\\WHITE8x8",
@@ -398,29 +439,32 @@ function LootSwap:BuildFrame()
     saverDetail:SetJustifyH("LEFT")
     self.saverDetail = saverDetail
 
-    local primaryBtn = CreateActionButton(f, 160, 24, "Drop & Loot")
+    local primaryBtn = CreateActionButton(f, 180, 24, "Drop & Loot")
     primaryBtn:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 10)
     primaryBtn:SetScript("OnClick", function()
         LootSwap:ExecutePrimaryAction()
     end)
     self.primaryBtn = primaryBtn
 
-    local nextBtn = CreateActionButton(f, 126, 24, "Next Bag Item")
+    local secondaryBtn = CreateActionButton(f, 102, 24, "")
+    secondaryBtn:SetPoint("LEFT", primaryBtn, "RIGHT", 6, 0)
+    secondaryBtn:SetScript("OnClick", function()
+        LootSwap:ExecuteSecondaryAction()
+    end)
+    secondaryBtn:Hide()
+    self.secondaryBtn = secondaryBtn
+
+    local nextBtn = CreateActionButton(f, 134, 24, "Next Bag Item")
     nextBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 10)
     nextBtn:SetScript("OnClick", function()
-        local plan = state.currentPlan
-        if plan and plan.kind == "SWAP" and (plan.candidateCount or 0) > 1 then
-            state.candidateIndex = (state.candidateIndex % plan.candidateCount) + 1
-            state.armedKey = nil
-            LootSwap:Refresh()
-        end
+        LootSwap:CycleBagCandidate()
     end)
     self.nextBtn = nextBtn
 
     local subHint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     subHint:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 9, "")
-    subHint:SetPoint("BOTTOMLEFT", primaryBtn, "TOPLEFT", 0, 5)
-    subHint:SetPoint("BOTTOMRIGHT", nextBtn, "TOPRIGHT", 0, 5)
+    subHint:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 39)
+    subHint:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 39)
     subHint:SetJustifyH("CENTER")
     self.subHint = subHint
 end
@@ -437,6 +481,7 @@ end
 
 function LootSwap:Hide()
     state.armedKey = nil
+    state.armedLeaveKey = nil
     state.currentPlan = nil
     SetBagHighlight(nil, nil)
     if self.frame then
@@ -444,14 +489,114 @@ function LootSwap:Hide()
     end
 end
 
+function LootSwap:CycleBagCandidate()
+    local plan = state.currentPlan
+    if plan and plan.kind == "SWAP" and (plan.candidateCount or 0) > 1 then
+        state.candidateIndex = (state.candidateIndex % plan.candidateCount) + 1
+        state.armedKey = nil
+        state.armedLeaveKey = nil
+        self:Refresh()
+    end
+end
+
+function LootSwap:SkipCurrentLoot(requireConfirm)
+    local plan = state.currentPlan
+    if not plan or not plan.loot then
+        self:Hide()
+        return false
+    end
+
+    local l = plan.loot
+    local leaveKey = string.format("leave:%d:%d", l.lootSlot or 0, l.itemID or 0)
+    local now = GetTime and GetTime() or 0
+
+    if requireConfirm and not (state.armedLeaveKey == leaveKey and now <= state.armedLeaveUntil) then
+        state.armedLeaveKey = leaveKey
+        state.armedLeaveUntil = now + CONFIRM_TIMEOUT
+        state.armedKey = nil
+        self:RenderPlan(plan)
+        return false
+    end
+
+    state.armedLeaveKey = nil
+    state.armedKey = nil
+    if l.lootSlot then
+        state.skippedLootSlots[l.lootSlot] = true
+    end
+    self:Refresh()
+    return true
+end
+
+function LootSwap:ExecuteSwapDrop(plan)
+    if not plan or plan.kind ~= "SWAP" or not plan.drop then
+        return false
+    end
+
+    local d = plan.drop
+    local key = string.format("%d:%d:%d:%d", d.bag, d.slot, d.itemID, d.stackCount)
+    local now = GetTime and GetTime() or 0
+    local needsConfirm = ((d.quality or 1) >= 2)
+        or (d.pricing and d.pricing.category == "AH")
+        or (plan.verdictKind == "LOSS")
+
+    if needsConfirm and not (state.armedKey == key and now <= state.armedUntil) then
+        state.armedKey = key
+        state.armedUntil = now + CONFIRM_TIMEOUT
+        state.armedLeaveKey = nil
+        self:RenderPlan(plan)
+        return false
+    end
+
+    state.armedKey = nil
+    state.armedLeaveKey = nil
+    if not (C_Container and C_Container.GetContainerItemInfo and C_Container.PickupContainerItem and DeleteCursorItem) then
+        return false
+    end
+    local info = C_Container.GetContainerItemInfo(d.bag, d.slot)
+    if not info or info.itemID ~= d.itemID or (info.stackCount or 1) ~= d.stackCount or info.isLocked then
+        Dropit:Print("|cFFFFAA00Bag contents changed, refreshing...|r")
+        self:Refresh()
+        return false
+    end
+
+    C_Container.PickupContainerItem(d.bag, d.slot)
+    if CursorHasItem and CursorHasItem() then
+        DeleteCursorItem()
+        Dropit:Print(string.format("Dropped %s%s to loot %s",
+            d.itemLink or d.name,
+            d.stackCount > 1 and (" x" .. d.stackCount) or "",
+            plan.loot and (plan.loot.itemLink or plan.loot.name) or "loot"))
+
+        local lootSlot = plan.loot and plan.loot.lootSlot
+        if lootSlot and LootSlot then
+            pcall(LootSlot, lootSlot)
+        end
+        return true
+    end
+    return false
+end
+
+function LootSwap:ExecuteSecondaryAction()
+    local plan = state.currentPlan
+    if not plan or plan.kind ~= "SWAP" then
+        return false
+    end
+    if plan.verdictKind == "LOSS" then
+        -- Secondary button in LOSS mode is "Drop Anyway" (2-click confirmed)
+        return self:ExecuteSwapDrop(plan)
+    elseif plan.verdictKind == "UNKNOWN_AH" then
+        -- Secondary button in UNKNOWN_AH mode is "Leave Behind" (2-click confirmed so unpriced greens/blues aren't abandoned by accident!)
+        return self:SkipCurrentLoot(true)
+    else
+        self:CycleBagCandidate()
+        return true
+    end
+end
+
 function LootSwap:ExecutePrimaryAction()
     local plan = state.currentPlan
     if not plan then return end
 
-    if InCombatLockdown and InCombatLockdown() then
-        Dropit:Print("|cFFFF4444Cannot rearrange or drop items during combat.|r")
-        return false
-    end
     if CursorHasItem and CursorHasItem() then
         Dropit:Print("|cFFFF4444Please clear your cursor first.|r")
         return false
@@ -459,6 +604,7 @@ function LootSwap:ExecutePrimaryAction()
 
     if plan.kind == "COMBINE" or plan.kind == "MOVE" then
         local sv = plan.saver
+        local svKey = MakeSaverKey(sv)
         if not (C_Container and C_Container.PickupContainerItem and C_Container.GetContainerItemInfo) then
             return false
         end
@@ -467,76 +613,78 @@ function LootSwap:ExecutePrimaryAction()
             self:Refresh()
             return false
         end
+        local origItemID = fromInfo.itemID
+        local origCount = fromInfo.stackCount or 1
+
         C_Container.PickupContainerItem(sv.fromBag, sv.fromSlot)
+        if CursorHasItem and not CursorHasItem() then
+            return false
+        end
         C_Container.PickupContainerItem(sv.toBag, sv.toSlot)
+
         if CursorHasItem and CursorHasItem() then
+            -- Put item safely back if the target container rejected it while leaving cursor held
             C_Container.PickupContainerItem(sv.fromBag, sv.fromSlot)
-            return false
-        end
-
-        if plan.kind == "COMBINE" then
-            Dropit:Print(string.format("Combined %s (x%d + x%d -> x%d) - 1 slot freed!",
-                sv.itemLink or sv.name, sv.fromCount, sv.toCount, sv.mergedCount))
-        else
-            Dropit:Print(string.format("Moved %s -> %s - 1 slot freed!",
-                sv.itemLink or sv.name, sv.toBagName))
-        end
-
-        local lootSlot = plan.loot and plan.loot.lootSlot
-        if lootSlot and LootSlot then
-            if C_Timer and C_Timer.After then
-                C_Timer.After(0.15, function()
-                    if state.lootOpen then
-                        pcall(LootSlot, lootSlot)
-                    end
-                end)
-            else
-                pcall(LootSlot, lootSlot)
+            if CursorHasItem and CursorHasItem() and ClearCursor then
+                ClearCursor()
             end
-        end
-        return true
-    end
-
-    if plan.kind == "SWAP" and plan.drop then
-        local d = plan.drop
-        local key = string.format("%d:%d:%d:%d", d.bag, d.slot, d.itemID, d.stackCount)
-        local now = GetTime and GetTime() or 0
-        local needsConfirm = ((d.quality or 1) >= 2)
-            or (d.pricing and d.pricing.category == "AH")
-            or (plan.verdictKind == "LOSS")
-
-        if needsConfirm and not (state.armedKey == key and now <= state.armedUntil) then
-            state.armedKey = key
-            state.armedUntil = now + CONFIRM_TIMEOUT
-            self:RenderPlan(plan)
-            return false
-        end
-
-        state.armedKey = nil
-        if not (C_Container and C_Container.GetContainerItemInfo and C_Container.PickupContainerItem and DeleteCursorItem) then
-            return false
-        end
-        local info = C_Container.GetContainerItemInfo(d.bag, d.slot)
-        if not info or info.itemID ~= d.itemID or (info.stackCount or 1) ~= d.stackCount or info.isLocked then
-            Dropit:Print("|cFFFFAA00Bag contents changed, refreshing...|r")
+            state.failedMoves[svKey] = true
+            Dropit:Print(string.format("|cFFFFAA00Could not move %s into %s.|r",
+                sv.itemLink or sv.name, sv.toBagName or "target bag"))
             self:Refresh()
             return false
         end
 
-        C_Container.PickupContainerItem(d.bag, d.slot)
-        if CursorHasItem and CursorHasItem() then
-            DeleteCursorItem()
-            Dropit:Print(string.format("Dropped %s%s to loot %s",
-                d.itemLink or d.name,
-                d.stackCount > 1 and (" x" .. d.stackCount) or "",
-                plan.loot and (plan.loot.itemLink or plan.loot.name) or "loot"))
+        local lootSlot = plan.loot and plan.loot.lootSlot
+        local function verifyTransfer()
+            local afterFrom = C_Container.GetContainerItemInfo(sv.fromBag, sv.fromSlot)
+            local moved = (afterFrom == nil)
+                or (afterFrom.itemID ~= origItemID)
+                or ((afterFrom.stackCount or 1) < origCount)
 
-            local lootSlot = plan.loot and plan.loot.lootSlot
-            if lootSlot and LootSlot then
+            if not moved then
+                state.failedMoves[svKey] = true
+                if plan.kind == "COMBINE" then
+                    Dropit:Print(string.format("|cFFFFAA00Could not combine %s.|r", sv.itemLink or sv.name))
+                else
+                    Dropit:Print(string.format("|cFFFFAA00Could not move %s into %s.|r",
+                        sv.itemLink or sv.name, sv.toBagName or "target bag"))
+                end
+                LootSwap:Refresh()
+                return false
+            end
+
+            if plan.kind == "COMBINE" then
+                Dropit:Print(string.format("Combined %s (x%d + x%d -> x%d) - 1 slot freed!",
+                    sv.itemLink or sv.name, sv.fromCount, sv.toCount, sv.mergedCount))
+            else
+                Dropit:Print(string.format("Moved %s -> %s - 1 slot freed!",
+                    sv.itemLink or sv.name, sv.toBagName))
+            end
+
+            if lootSlot and LootSlot and state.lootOpen then
                 pcall(LootSlot, lootSlot)
             end
             return true
         end
+
+        if C_Timer and C_Timer.After then
+            local result = true
+            C_Timer.After(0.15, function()
+                result = verifyTransfer()
+            end)
+            return result
+        else
+            return verifyTransfer()
+        end
+    end
+
+    if plan.kind == "SWAP" and plan.drop then
+        if plan.verdictKind == "LOSS" then
+            -- Safe default for LOSS: skip the lower-value loot item and keep your better bag item!
+            return self:SkipCurrentLoot(false)
+        end
+        return self:ExecuteSwapDrop(plan)
     end
 
     return false
@@ -579,8 +727,10 @@ function LootSwap:RenderPlan(plan)
         end
 
         self.primaryBtn._accent = true
+        self.primaryBtn:SetWidth(320)
         self.primaryBtn:SetBackdropColor(0.08, 0.28, 0.15, 0.98)
         self.primaryBtn:SetBackdropBorderColor(0.20, 0.90, 0.42, 1.0)
+        self.secondaryBtn:Hide()
         self.nextBtn:Hide()
         self.subHint:SetText("Zero-loss space saver found before dropping anything.")
         SetBagHighlight(sv.fromBag, sv.fromSlot)
@@ -593,6 +743,8 @@ function LootSwap:RenderPlan(plan)
 
         local d = plan.drop
         local l = plan.loot
+        local qName = QUALITY_NAMES[l.quality or 1] or "Valuable"
+        local hasMoreCandidates = (plan.candidateCount or 0) > 1
 
         if plan.verdictKind == "QUEST" then
             self.verdictText:SetText("|cFF33E66BWorth making room (Quest Item)|r")
@@ -600,45 +752,141 @@ function LootSwap:RenderPlan(plan)
             self.verdictText:SetText("|cFF33E66BWorth making room (+" .. Dropit:FormatMoney(plan.delta) .. ")|r")
         elseif plan.verdictKind == "EVEN" then
             self.verdictText:SetText("|cFFFFD100Even trade (0c difference)|r")
+        elseif plan.verdictKind == "UNKNOWN_AH" then
+            if plan.lootMissingAH then
+                self.verdictText:SetText(string.format("|cFFFFB833%s loot (no AH price!) - Check first!|r", qName))
+            else
+                self.verdictText:SetText(string.format("|cFFFFB833%s loot - Verify before leaving!|r", qName))
+            end
         else
             self.verdictText:SetText("|cFFF24038Not worth it (-" .. Dropit:FormatMoney(math.abs(plan.delta)) .. " loss)|r")
         end
 
         local dropSub = string.format("Bag %d | %s", d.bag + 1, d.isSafeQuestDrop and "Done Quest" or (d.pricing and d.pricing.valueSource or "Vendor"))
-        local lootSub = l.isQuestItem and "Quest" or (l.pricing and l.pricing.valueSource or "Vendor")
+        local lootSub
+        if l.isQuestItem then
+            lootSub = "Quest"
+        elseif plan.verdictKind == "UNKNOWN_AH" and plan.lootMissingAH then
+            lootSub = "|cFFFFB833No AH data|r"
+        else
+            lootSub = (l.pricing and l.pricing.valueSource) or "Vendor"
+        end
         self.leftTile:Bind("|cFFF24038DROP|r", d, dropSub)
         self.rightTile:Bind("|cFF33E66BLOOT|r", l, lootSub)
 
         local key = string.format("%d:%d:%d:%d", d.bag, d.slot, d.itemID, d.stackCount)
+        local leaveKey = string.format("leave:%d:%d", l.lootSlot or 0, l.itemID or 0)
         local now = GetTime and GetTime() or 0
-        local isArmed = (state.armedKey == key and now <= state.armedUntil)
+        local isArmedDrop = (state.armedKey == key and now <= state.armedUntil)
+        local isArmedLeave = (state.armedLeaveKey == leaveKey and now <= state.armedLeaveUntil)
 
-        if isArmed then
+        if plan.verdictKind == "LOSS" then
+            -- 3-button layout: [Skip Loot] [Drop Anyway] [Next Item >]
             self.primaryBtn._accent = true
-            self.primaryBtn:SetBackdropColor(0.45, 0.10, 0.10, 1.0)
-            self.primaryBtn:SetBackdropBorderColor(1.0, 0.30, 0.25, 1.0)
-            self.primaryBtn.label:SetText("|cFFFFEE55Confirm Drop?|r")
-            self.subHint:SetText("Click again to permanently destroy this stack.")
+            self.primaryBtn:SetWidth(hasMoreCandidates and 108 or 157)
+            self.primaryBtn:SetBackdropColor(0.10, 0.24, 0.20, 0.98)
+            self.primaryBtn:SetBackdropBorderColor(0.25, 0.80, 0.55, 1.0)
+            self.primaryBtn.label:SetText(hasMoreCandidates and "|cFF33E66BSkip Loot|r" or "|cFF33E66BSkip Loot (Keep)|r")
+
+            self.secondaryBtn._accent = true
+            self.secondaryBtn:SetWidth(hasMoreCandidates and 102 or 157)
+            self.secondaryBtn:Show()
+            if isArmedDrop then
+                self.secondaryBtn:SetBackdropColor(0.48, 0.10, 0.10, 1.0)
+                self.secondaryBtn:SetBackdropBorderColor(1.0, 0.30, 0.25, 1.0)
+                self.secondaryBtn.label:SetText("|cFFFFEE55Confirm Drop?|r")
+                self.subHint:SetText("Click again to drop anyway (loses gold!).")
+            else
+                self.secondaryBtn:SetBackdropColor(0.24, 0.11, 0.11, 0.94)
+                self.secondaryBtn:SetBackdropBorderColor(0.65, 0.26, 0.24, 0.92)
+                self.secondaryBtn.label:SetText("|cFFDD8888Drop Anyway|r")
+                self.subHint:SetText(string.format("Bag item is worth more (option %d/%d).",
+                    plan.candidateIndex, plan.candidateCount))
+            end
+
+            if hasMoreCandidates then
+                self.nextBtn._accent = false
+                self.nextBtn:SetWidth(98)
+                self.nextBtn:SetBackdropColor(0.16, 0.16, 0.21, 0.96)
+                self.nextBtn:SetBackdropBorderColor(0.36, 0.36, 0.44, 0.95)
+                self.nextBtn.label:SetText("Next Item >")
+                self.nextBtn:Show()
+            else
+                self.nextBtn:Hide()
+            end
+
+        elseif plan.verdictKind == "UNKNOWN_AH" then
+            -- 3-button layout: [Drop & Loot] [Leave Behind] [Next Item >]
+            self.primaryBtn._accent = true
+            self.primaryBtn:SetWidth(hasMoreCandidates and 108 or 157)
+            if isArmedDrop then
+                self.primaryBtn:SetBackdropColor(0.45, 0.10, 0.10, 1.0)
+                self.primaryBtn:SetBackdropBorderColor(1.0, 0.30, 0.25, 1.0)
+                self.primaryBtn.label:SetText("|cFFFFEE55Confirm Drop?|r")
+            else
+                self.primaryBtn:SetBackdropColor(0.12, 0.26, 0.18, 0.98)
+                self.primaryBtn:SetBackdropBorderColor(0.30, 0.85, 0.45, 1.0)
+                self.primaryBtn.label:SetText("Drop & Loot")
+            end
+
+            self.secondaryBtn._accent = true
+            self.secondaryBtn:SetWidth(hasMoreCandidates and 102 or 157)
+            self.secondaryBtn:Show()
+            if isArmedLeave then
+                self.secondaryBtn:SetBackdropColor(0.46, 0.26, 0.06, 1.0)
+                self.secondaryBtn:SetBackdropBorderColor(1.0, 0.72, 0.20, 1.0)
+                self.secondaryBtn.label:SetText("|cFFFFEE55Confirm Leave?|r")
+                self.subHint:SetText(string.format("Sure you want to leave this %s item behind?", qName))
+            else
+                self.secondaryBtn:SetBackdropColor(0.22, 0.18, 0.10, 0.96)
+                self.secondaryBtn:SetBackdropBorderColor(0.85, 0.62, 0.20, 0.95)
+                self.secondaryBtn.label:SetText("|cFFFFCC55Leave Behind|r")
+                if plan.lootMissingAH then
+                    self.subHint:SetText("No AH price data - may sell for more on the Auction House!")
+                else
+                    self.subHint:SetText(string.format("%s item - check carefully before leaving behind!", qName))
+                end
+            end
+
+            if hasMoreCandidates then
+                self.nextBtn._accent = false
+                self.nextBtn:SetWidth(98)
+                self.nextBtn:SetBackdropColor(0.16, 0.16, 0.21, 0.96)
+                self.nextBtn:SetBackdropBorderColor(0.36, 0.36, 0.44, 0.95)
+                self.nextBtn.label:SetText("Next Item >")
+                self.nextBtn:Show()
+            else
+                self.nextBtn:Hide()
+            end
+
         else
+            -- 2-button layout: [Drop & Loot] [Next Bag Item >]
+            self.secondaryBtn:Hide()
             self.primaryBtn._accent = true
-            if plan.verdictKind == "LOSS" then
-                self.primaryBtn:SetBackdropColor(0.28, 0.12, 0.12, 0.96)
-                self.primaryBtn:SetBackdropBorderColor(0.85, 0.30, 0.25, 0.95)
-                self.primaryBtn.label:SetText("Drop Anyway")
+            self.primaryBtn:SetWidth(hasMoreCandidates and 180 or 320)
+            if isArmedDrop then
+                self.primaryBtn:SetBackdropColor(0.45, 0.10, 0.10, 1.0)
+                self.primaryBtn:SetBackdropBorderColor(1.0, 0.30, 0.25, 1.0)
+                self.primaryBtn.label:SetText("|cFFFFEE55Confirm Drop?|r")
+                self.subHint:SetText("Click again to permanently destroy this stack.")
             else
                 self.primaryBtn:SetBackdropColor(0.10, 0.26, 0.18, 0.98)
                 self.primaryBtn:SetBackdropBorderColor(0.25, 0.85, 0.45, 1.0)
                 self.primaryBtn.label:SetText("Drop & Loot")
+                self.subHint:SetText(string.format("Option %d of %d cheapest bag stacks",
+                    plan.candidateIndex, plan.candidateCount))
             end
-            self.subHint:SetText(string.format("Option %d of %d cheapest bag stacks",
-                plan.candidateIndex, plan.candidateCount))
-        end
 
-        if (plan.candidateCount or 0) > 1 then
-            self.nextBtn:Show()
-            self.nextBtn.label:SetText("Next Bag Item >")
-        else
-            self.nextBtn:Hide()
+            if hasMoreCandidates then
+                self.nextBtn._accent = false
+                self.nextBtn:SetWidth(134)
+                self.nextBtn:SetBackdropColor(0.16, 0.16, 0.21, 0.96)
+                self.nextBtn:SetBackdropBorderColor(0.36, 0.36, 0.44, 0.95)
+                self.nextBtn.label:SetText("Next Bag Item >")
+                self.nextBtn:Show()
+            else
+                self.nextBtn:Hide()
+            end
         end
 
         SetBagHighlight(d.bag, d.slot)
@@ -649,6 +897,7 @@ function LootSwap:RenderPlan(plan)
         self.arrowText:Hide()
         self.verdictText:SetText("|cFFFFAA22No eligible items to drop (all protected/locked).|r")
         self.primaryBtn:Hide()
+        self.secondaryBtn:Hide()
         self.nextBtn:Hide()
         self.subHint:SetText("Free a bag slot manually or unlock an item.")
     end
@@ -702,6 +951,9 @@ function LootSwap:Init()
             state.candidateIndex = 1
             state.lootIndex = 1
             state.armedKey = nil
+            state.armedLeaveKey = nil
+            state.failedMoves = {}
+            state.skippedLootSlots = {}
             if C_Timer and C_Timer.After then
                 C_Timer.After(0.08, function()
                     LootSwap:Refresh()
@@ -712,6 +964,10 @@ function LootSwap:Init()
         elseif event == "LOOT_CLOSED" then
             state.lootOpen = false
             state.dismissed = false
+            state.armedKey = nil
+            state.armedLeaveKey = nil
+            state.failedMoves = {}
+            state.skippedLootSlots = {}
             LootSwap:Hide()
         elseif event == "LOOT_SLOT_CLEARED" or event == "BAG_UPDATE_DELAYED" then
             if state.lootOpen and not state.dismissed then

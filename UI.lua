@@ -23,10 +23,6 @@ local QUALITY_LABELS = {
 }
 
 local function ExecuteSafeDelete(bag, slot, expectedItemID, expectedStackCount, itemLink)
-    if InCombatLockdown and InCombatLockdown() then
-        Dropit:Print("|cFFFF4444Cannot drop items while in combat!|r")
-        return false
-    end
     if CursorHasItem and CursorHasItem() then
         Dropit:Print("|cFFFF4444Please clear your cursor before dropping an item!|r")
         return false

@@ -2,6 +2,20 @@
 
 All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
 
+## [1.3.2] - 2026-12-15
+### Added
+- **Uncommon+ Unpriced Loot Protection (`LootSwap`):** When incoming loot is **Uncommon (Green) or better** with **no AH price data** (or **Rare/Epic+**) and its vendor value is lower than your cheapest bag item, Dropit now warns you that it may be worth more on the AH instead of calling it a loss, and requires a 2-click **`Leave Behind -> Confirm Leave?`** confirmation before abandoning it.
+
+### Changed
+- **Safer "Not Worth It" Default (`LootSwap`):** On a confirmed gold loss (`Not worth it`), the primary button is now **`Skip Loot (Keep Bag)`** so fast clicks protect your higher-value bag item instead of dropping it, while **`Drop Anyway`** moves to a 2-click confirmed secondary button.
+
+### Fixed
+- **Combat Bag Actions Allowed:** Removed the unnecessary combat lockdown block in `LootSwap` and `/dropit` drop actions so you can combine stacks, move items to specialty bags, and drop & loot items even while in combat.
+- **Specialty / Profession Bag Matching in Slot 5 (e.g., Mining Bag):** Fixed `FindSpaceSavers` and `CanItemFitWithoutFreeGeneralSlot` assuming any bag equipped in slot 5 (`ReagentBag`) accepts all crafting reagents. Profession bags with a specific `bagFamily` (such as Mining Bags, Herb Bags, Enchanting Bags, etc.) now strictly check `GetItemFamily` bitmask overlap so Dropit never tries to move Cloth into a Mining Bag.
+- **Verified Move/Combine Feedback:** `LootSwap` now verifies that the source bag slot actually emptied or decreased before reporting a successful move/combine and looting. If the server rejects a transfer, Dropit reports the failure cleanly and skips that move instead of falsely claiming a slot was freed.
+
+---
+
 ## [1.3.1] - 2026-12-14
 ### Added
 - **CurseForge & GitHub Releases Packaging:** Added official CurseForge metadata (`X-Curse-Project-ID`, `Category`, `IconTexture`), `.pkgmeta`, and automated GitHub Actions packaging so each release publishes a ready-to-extract `.zip` archive to both CurseForge and GitHub Releases.

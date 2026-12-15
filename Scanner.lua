@@ -342,6 +342,24 @@ function Scanner:GetDropHighlightRank(bag, slot)
     return scan.dropHighlightMap[bag .. ":" .. slot]
 end
 
+local UNIVERSAL_REAGENT_BAG_FAMILY = 2048
+
+-- Determines whether an item can actually be placed into a specialty or reagent bag.
+-- Crucial for WoW Forever 1.60.1: profession bags (e.g., Apprentice's Mining Bag, bagFamily=1024)
+-- can be equipped in slot 5 (Enum.BagIndex.ReagentBag). Any bag with a specific specialty bagFamily
+-- MUST only accept items whose GetItemFamily bitmask overlaps bagFamily!
+local function CanItemFitSpecialBag(itemFamily, isCraftingReagent, isReagentSlot, bagFamily)
+    local fam = bagFamily or 0
+    local isUniversalReagent = isReagentSlot and (fam == 0 or fam == UNIVERSAL_REAGENT_BAG_FAMILY)
+    if isUniversalReagent then
+        return (isCraftingReagent == true) or MasksOverlap(itemFamily, fam)
+    end
+    if fam ~= 0 then
+        return MasksOverlap(itemFamily, fam)
+    end
+    return false
+end
+
 -- Finds zero-loss actions that immediately free a general main-bag slot:
 --   1. COMBINE: merge two partial stacks of the same item (where fromCount + toCount <= maxStack)
 --   2. MOVE: move a crafting reagent or specialty item into an empty slot in Reagent/Specialty bag
@@ -418,7 +436,9 @@ function Scanner:FindSpaceSavers()
                     end
                 end
                 if emptySlot then
-                    local bagName = isReagent and "Reagent Bag" or (C_Container.GetBagName and C_Container.GetBagName(bag)) or "Specialty Bag"
+                    local realBagName = C_Container.GetBagName and C_Container.GetBagName(bag)
+                    local bagName = (realBagName and realBagName ~= "") and realBagName
+                        or (isReagent and "Reagent Bag" or "Specialty Bag")
                     targetBags[#targetBags + 1] = {
                         bag = bag,
                         emptySlot = emptySlot,
@@ -436,8 +456,7 @@ function Scanner:FindSpaceSavers()
             if entry.isGeneralBag and not entry.isLocked then
                 local itemFamily = GetItemFamilyMask(entry.itemLink or entry.itemID)
                 for _, tb in ipairs(targetBags) do
-                    local fits = (tb.isReagent and entry.isCraftingReagent)
-                        or (not tb.isReagent and MasksOverlap(itemFamily, tb.bagFamily))
+                    local fits = CanItemFitSpecialBag(itemFamily, entry.isCraftingReagent, tb.isReagent, tb.bagFamily)
                     if fits then
                         savers[#savers + 1] = {
                             kind = "MOVE",
@@ -495,9 +514,7 @@ function Scanner:CanItemFitWithoutFreeGeneralSlot(itemID, itemLink, quantity, is
                 local isReagent = (bag == reagentBag)
                 local isSpecialty = (bagFamily ~= nil and bagFamily ~= 0)
                 if (freeSlots or 0) > 0 then
-                    if (isReagent and isCraftingReagent)
-                        or (not isReagent and isSpecialty and MasksOverlap(itemFamily, bagFamily))
-                    then
+                    if CanItemFitSpecialBag(itemFamily, isCraftingReagent, isReagent, bagFamily) then
                         return true
                     end
                 end
