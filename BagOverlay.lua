@@ -898,17 +898,19 @@ function BagOverlay:UpdateAuctionatorButton(btn, passedInfo)
     if entry and entry.pricing and entry.stackCount == data.count then
         pricing = entry.pricing
     elseif Dropit.Pricing then
-        local quality, sellPrice, classID, subclassID
+        local quality, sellPrice, classID, subclassID, maxStack, itemName
         if entry then
             quality = entry.quality
             sellPrice = entry.vendorUnit
             classID = entry.classID
             subclassID = entry.subclassID
+            maxStack = entry.maxStack
+            itemName = entry.name
         else
             local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
             if getInfo then
-                local _, _, q, _, _, _, _, _, _, _, sp, cID, scID = getInfo(data.itemLink or data.itemID)
-                quality, sellPrice, classID, subclassID = q, sp, cID, scID
+                local n, _, q, _, _, _, _, ms, _, _, sp, cID, scID = getInfo(data.itemLink or data.itemID)
+                itemName, quality, maxStack, sellPrice, classID, subclassID = n, q, ms, sp, cID, scID
             end
         end
 
@@ -916,8 +918,10 @@ function BagOverlay:UpdateAuctionatorButton(btn, passedInfo)
             pricing = Dropit.Pricing:ClassifyItem({
                 itemID = data.itemID,
                 itemLink = data.itemLink or (entry and entry.itemLink),
+                name = itemName,
                 quality = quality,
                 stackCount = data.count,
+                maxStack = maxStack,
                 vendorUnit = sellPrice or 0,
                 isBound = (entry and entry.isBound) or false,
                 classID = classID,
@@ -1594,6 +1598,19 @@ function BagOverlay:HookTooltips()
                     ahLabel = ahLabel .. " (" .. p.ahSource .. ")"
                 end
                 tooltip:AddDoubleLine(ahLabel .. ":", Dropit:FormatMoney(p.ahNetTotal), 0.75, 0.75, 0.75, 0.30, 0.78, 1.0)
+            end
+            if p.ahExpiredCount and p.ahExpiredCount > 0 then
+                local limit = (Dropit.db and Dropit.db.maxAHExpired)
+                if limit == nil then limit = 2 end
+                if p.ahExpiredForcedVendor then
+                    tooltip:AddDoubleLine("  AH Expired:", string.format("%dx (switched to Vendor)", p.ahExpiredCount), 0.75, 0.75, 0.75, 1.0, 0.55, 0.20)
+                elseif p.ahExpiredProtected then
+                    tooltip:AddDoubleLine("  AH Expired:", string.format("%dx (Rare+ kept on AH)", p.ahExpiredCount), 0.75, 0.75, 0.75, 0.40, 0.78, 1.0)
+                elseif limit > 0 then
+                    tooltip:AddDoubleLine("  AH Expired:", string.format("%dx (Vendor at %dx)", p.ahExpiredCount, limit), 0.75, 0.75, 0.75, 1.0, 0.82, 0.25)
+                else
+                    tooltip:AddDoubleLine("  AH Expired:", string.format("%dx", p.ahExpiredCount), 0.75, 0.75, 0.75, 1.0, 0.82, 0.25)
+                end
             end
         end
     end)

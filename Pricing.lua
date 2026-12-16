@@ -136,6 +136,9 @@ function Pricing:ClassifyItem(item)
         ahNetTotal = 0,
         ahSource = nil,
         ahDiffPct = nil,
+        ahExpiredCount = 0,
+        ahExpiredForcedVendor = false,
+        ahExpiredProtected = false,
         effectiveUnit = 0,
         effectiveTotal = 0,
         valueSource = "Vendor",
@@ -207,6 +210,28 @@ function Pricing:ClassifyItem(item)
     end
     local requiredFactor = 1 + (profitPct / 100)
 
+    local maxStack = item.maxStack
+    if maxStack == nil then
+        local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+        if getInfo then
+            local _, _, _, _, _, _, _, ms = getInfo(item.itemLink or itemID)
+            maxStack = ms
+        end
+    end
+    local isNonStackable = (maxStack == nil or maxStack <= 1) and (stackCount <= 1)
+
+    local expiredCount = 0
+    if isNonStackable and Dropit.MailTracker then
+        expiredCount = Dropit.MailTracker:GetExpiredCount(item.itemLink, itemID, item.name)
+    end
+    result.ahExpiredCount = expiredCount
+
+    local maxExpired = (Dropit.db and Dropit.db.maxAHExpired)
+    if maxExpired == nil then
+        maxExpired = 2
+    end
+    local hitExpiredLimit = (expiredCount > 0 and maxExpired > 0 and expiredCount >= maxExpired)
+
     if ahUnit and ahUnit > 0 then
         local ahNetUnit = math.floor(ahUnit * cutFactor + 0.5)
         result.ahUnit = ahUnit
@@ -214,6 +239,20 @@ function Pricing:ClassifyItem(item)
         result.ahRawTotal = ahUnit * stackCount
         result.ahNetTotal = ahNetUnit * stackCount
         result.ahSource = ahSource
+
+        -- Auto-switch non-stackable <= Uncommon items to Vendor after reaching AH expiration limit!
+        -- Rare (Blue) & Epic (Purple) items stay eligible for AH and are marked as protected.
+        if hitExpiredLimit and quality <= 2 and vendorUnit > 0 then
+            result.category = "VENDOR"
+            result.reason = string.format("Vendor (expired %dx on AH)", expiredCount)
+            result.effectiveUnit = vendorUnit
+            result.effectiveTotal = vendorTotal
+            result.valueSource = "Vendor"
+            result.ahExpiredForcedVendor = true
+            return result
+        elseif hitExpiredLimit and quality >= 3 then
+            result.ahExpiredProtected = true
+        end
 
         if vendorUnit <= 0 then
             if result.ahNetTotal >= minProfitCopper then

@@ -2,6 +2,20 @@
 
 All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
 
+## [1.4.0] - 2026-12-16
+### Added
+- **AH Expired Auction Tracking (`MailTracker.lua`):**
+  - Automatically tracks non-stackable items (weapons, armor, etc.) looted back from expired Auction House mails (`Auction expired:` — works with single click, Shift-click, Blizzard Open All, Postal, TSM, and Mailworthy without double-counting).
+  - Tracks random-enchant variants separately (`itemID + item name`, e.g., *of the Eagle* vs. *of the Bear*) per character.
+  - **Auto-Vendor Switch (default `2x`):** Once a non-stackable item of **Uncommon (Green) quality or lower** expires on the AH `2` times (configurable in Settings: `Off`, `1x`, `2x`, `3x`, `5x` or `/dropit expired <N>`), Dropit automatically marks it for **Vendor** across your bags, Shops, Auction House, and Auctionator Selling tab so you stop losing AH deposits.
+  - **Rare / Epic Protection:** Rare (Blue) and Epic (Purple) items are **never** auto-switched to Vendor — Dropit still displays their expiration count in the tooltip (`AH Expired: 2x (Rare+ kept on AH)`) while keeping them marked for the AH.
+  - **Stackable Exclusion:** Stackable trade goods / consumables (`maxStack > 1`, e.g., Cloth, Ore, Herbs) are completely ignored by expired tracking.
+  - **Tooltip Indicator:** Displays exact expiration status directly in item tooltips (`AH Expired: 1x (Vendor at 2x)`, `2x (switched to Vendor)`, or `2x (Rare+ kept on AH)`).
+  - **Auto-Reset on Sale:** Looting gold from an `Auction successful:` mail automatically clears the expired count for that item.
+  - **Settings & Slash Commands:** Added `Switch to Vendor after AH expires (non-stackable <= Uncommon)` presets (`Off` / `1x` / `2x` / `3x` / `5x`), `Clear Expired (N)` button in Settings, and `/dropit expired <0-10>` / `/dropit resetexpired` slash commands.
+
+---
+
 ## [1.3.5] - 2026-12-15
 ### Added
 - **Minimap Orbit Toggle Setting:** Added `Animate red orbit on Minimap button` in Settings (`Esc -> Options -> AddOns -> Dropit`) so players who prefer a clean static Minimap icon can disable the orbiting red sparks at 0% CPU.

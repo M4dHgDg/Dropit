@@ -5,7 +5,7 @@ ns.Dropit = Dropit
 _G.Dropit = Dropit
 
 Dropit.ADDON_NAME = ADDON_NAME
-Dropit.VERSION = "1.3.5"
+Dropit.VERSION = "1.4.0"
 
 -- 12.0 / Forever 1.60.1 combat & instance secret-value guard
 Dropit.IsSecret = issecretvalue or function() return false end
@@ -18,6 +18,7 @@ Dropit.DEFAULTS = {
     ahMinProfitCopper = 20,          -- Minimum total stack profit over vendor in copper (default 20c)
     includeAHCut = true,             -- Account for 5% Auction House cut when comparing AH vs Vendor
     includePoorInAH = true,          -- Include Poor (grey) items when checking AH prices
+    maxAHExpired = 2,                -- Auto-switch non-stackable <= Uncommon items to Vendor after N AH expirations (0 = Off)
     maxDropQuality = 2,              -- 0=Poor, 1=Common, 2=Uncommon, 3=Rare (default protects Rare/Epic)
     showTooltipInfo = true,          -- Add Vendor/AH & quest recommendation lines to item tooltips
     sellHelperActive = false,        -- Manual toggle state for bag colorizer button
@@ -733,6 +734,7 @@ function Dropit:InitDB()
     end
     DropitCharDB = DropitCharDB or {}
     DropitCharDB.lockedItems = DropitCharDB.lockedItems or {}
+    DropitCharDB.expiredAH = DropitCharDB.expiredAH or {}
     self.db = DropitDB
     self.charDB = DropitCharDB
 
@@ -846,6 +848,22 @@ function Dropit:RegisterSlashCommands()
                 BORDER = "Border Only",
             }
             Dropit:Print("Highlight style: |cFFFFD100" .. (labels[style] or style) .. "|r")
+        elseif cmd == "expired" then
+            local n = tonumber(arg)
+            if n and n >= 0 and n <= 10 then
+                Dropit.db.maxAHExpired = math.floor(n)
+                if Dropit.db.maxAHExpired == 0 then
+                    Dropit:Print("AH expired auto-vendor limit: |cFFFF6666OFF|r (tooltip tracking only)")
+                else
+                    Dropit:Print(string.format("AH expired auto-vendor limit: |cFFFFD100%dx|r (non-stackable <= Uncommon)", Dropit.db.maxAHExpired))
+                end
+                if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+                if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
+            else
+                Dropit:Print("Usage: /dropit expired <0-10> (0 = off, default: 2)")
+            end
+        elseif cmd == "resetexpired" then
+            if Dropit.MailTracker then Dropit.MailTracker:ClearAll() end
         elseif cmd == "resetlock" then
             Dropit:ClearLockedItems()
         elseif cmd == "resetignore" then
@@ -870,6 +888,8 @@ function Dropit:RegisterSlashCommands()
             Dropit:Print("  |cFFFFD100/dropit alpha <10-75>|r - Set tint opacity % (default: 35)")
             Dropit:Print("  |cFFFFD100/dropit minimap|r - Toggle Minimap button")
             Dropit:Print("  |cFFFFD100/dropit style|r - Cycle highlight style (Tint + Border / Tint / Border)")
+            Dropit:Print("  |cFFFFD100/dropit expired <0-10>|r - Switch non-stackable <= Uncommon to Vendor after N AH expires (default: 2)")
+            Dropit:Print("  |cFFFFD100/dropit resetexpired|r - Clear AH expired history for this character")
             Dropit:Print("  |cFFFFD100/dropit resetlock|r - Unlock all Ctrl+Shift+Click locked items")
             Dropit:Print("  |cFFFFD100/dropit resetignore|r - Clear protected drop list")
             Dropit:Print("  |cFFFFD100/dropit resetpos|r - Reset window position")
@@ -911,6 +931,9 @@ if bootFrame then
             end
             if Dropit.QuestIntel then
                 Dropit.QuestIntel:Init()
+            end
+            if Dropit.MailTracker then
+                Dropit.MailTracker:Init()
             end
             if Dropit.Scanner then
                 Dropit.Scanner:Init()

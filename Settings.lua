@@ -709,27 +709,71 @@ function SettingsPanel:Init()
     )
     addRefresher(function() cbMinimapOrbit:Refresh() end)
 
+    local expiredLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    expiredLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -524)
+    expiredLabel:SetText("Switch to Vendor after AH expires (non-stackable <= Uncommon):")
+
+    local EXPIRED_PRESETS = {
+        { label = "Off", val = 0 },
+        { label = "1x",  val = 1 },
+        { label = "2x",  val = 2 },
+        { label = "3x",  val = 3 },
+        { label = "5x",  val = 5 },
+    }
+    local expiredButtons = {}
+    for i, ep in ipairs(EXPIRED_PRESETS) do
+        local eb = CreateChoiceButton(panel, 44, 20, ep.label)
+        if i == 1 then
+            eb:SetPoint("LEFT", expiredLabel, "RIGHT", 10, 0)
+        else
+            eb:SetPoint("LEFT", expiredButtons[i - 1], "RIGHT", 4, 0)
+        end
+        eb.presetVal = ep.val
+        eb:SetScript("OnClick", function()
+            Dropit.db.maxAHExpired = ep.val
+            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+            SettingsPanel:Refresh()
+        end)
+        expiredButtons[i] = eb
+    end
+    addRefresher(function()
+        local cur = (Dropit.db and Dropit.db.maxAHExpired)
+        if cur == nil then cur = 2 end
+        for _, eb in ipairs(expiredButtons) do
+            eb:SetSelected(cur == eb.presetVal)
+        end
+    end)
+
     -- =================================================================
     -- SECTION 3: LOCKS & ACTIONS
     -- =================================================================
-    CreateSectionHeader(panel, 16, -528, "Item Locking (Ctrl + Shift + Left-Click) & Actions")
+    CreateSectionHeader(panel, 16, -552, "Item Locking (Ctrl + Shift + Left-Click) & Actions")
 
-    local clearLockBtn = CreateChoiceButton(panel, 200, 23, "")
-    clearLockBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -548)
+    local clearLockBtn = CreateChoiceButton(panel, 150, 23, "")
+    clearLockBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -572)
     clearLockBtn:SetScript("OnClick", function()
         Dropit:ClearLockedItems()
         SettingsPanel:Refresh()
     end)
 
-    local clearIgnoreBtn = CreateChoiceButton(panel, 185, 23, "")
-    clearIgnoreBtn:SetPoint("LEFT", clearLockBtn, "RIGHT", 8, 0)
+    local clearIgnoreBtn = CreateChoiceButton(panel, 145, 23, "")
+    clearIgnoreBtn:SetPoint("LEFT", clearLockBtn, "RIGHT", 6, 0)
     clearIgnoreBtn:SetScript("OnClick", function()
         Dropit:ClearIgnoredItems()
         SettingsPanel:Refresh()
     end)
 
-    local openWindowBtn = CreateChoiceButton(panel, 145, 23, "Open List (/dropit)")
-    openWindowBtn:SetPoint("LEFT", clearIgnoreBtn, "RIGHT", 8, 0)
+    local clearExpiredBtn = CreateChoiceButton(panel, 145, 23, "")
+    clearExpiredBtn:SetPoint("LEFT", clearIgnoreBtn, "RIGHT", 6, 0)
+    clearExpiredBtn:SetScript("OnClick", function()
+        if Dropit.MailTracker then
+            Dropit.MailTracker:ClearAll()
+        end
+        SettingsPanel:Refresh()
+    end)
+
+    local openWindowBtn = CreateChoiceButton(panel, 118, 23, "List (/dropit)")
+    openWindowBtn:SetPoint("LEFT", clearExpiredBtn, "RIGHT", 6, 0)
     openWindowBtn:SetScript("OnClick", function()
         if Dropit.UI then
             Dropit.UI:ToggleManual()
@@ -740,14 +784,16 @@ function SettingsPanel:Init()
     sourceStatus:SetPoint("TOPLEFT", clearLockBtn, "BOTTOMLEFT", 0, -8)
 
     addRefresher(function()
-        clearLockBtn.label:SetText(string.format("Unlock All Locked Items (%d)", Dropit:GetLockedItemCount()))
+        clearLockBtn.label:SetText(string.format("Unlock All (%d)", Dropit:GetLockedItemCount()))
         local ignoredCount = 0
         if Dropit.db and Dropit.db.ignoredItems then
             for _ in pairs(Dropit.db.ignoredItems) do
                 ignoredCount = ignoredCount + 1
             end
         end
-        clearIgnoreBtn.label:SetText(string.format("Clear Protected List (%d)", ignoredCount))
+        clearIgnoreBtn.label:SetText(string.format("Clear Protected (%d)", ignoredCount))
+        local expCount = (Dropit.MailTracker and Dropit.MailTracker:GetTrackedCount()) or 0
+        clearExpiredBtn.label:SetText(string.format("Clear Expired (%d)", expCount))
         if Dropit.Pricing then
             sourceStatus:SetText("Active AH Source: |cFFFFD100" .. Dropit.Pricing:GetActivePriceSourcesSummary() .. "|r   |   Tip: |cFFFFFFFFCtrl + Shift + Left-Click|r any bag item to lock it.")
         end
