@@ -2,6 +2,12 @@
 
 All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
 
+## [1.4.2] - 2026-12-18
+### Added
+- **Skip Consumables for Vendor (`skipVendorConsumables`):** Potions, food, drinks, elixirs, flasks, and scrolls (`Consumable` class) are no longer flagged as Vendor items in bags, Shops, or Auctionator Selling (toggleable under **Settings → Sell & AH**).
+
+---
+
 ## [1.4.1] - 2026-12-18
 ### Added
 - **Minimum Auction House Quality Selector (`Settings` → `Sell & AH` & `/dropit ahquality`):** Choose which item rarities Dropit evaluates for AH recommendations:

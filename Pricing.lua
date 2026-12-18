@@ -5,6 +5,7 @@ local Pricing = {}
 Dropit.Pricing = Pricing
 
 local AH_CACHE_MAX_AGE_SECONDS = 14 * 24 * 60 * 60 -- 14 days
+local CONSUMABLE_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Consumable) or 0
 local CONTAINER_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Container) or 1
 local REAGENT_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Reagent) or 5
 local TRADEGOODS_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Tradegoods) or 7
@@ -12,6 +13,31 @@ local ITEM_ENHANCEMENT_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.It
 local RECIPE_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Recipe) or 9
 local QUEST_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Questitem) or 12
 local KEY_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Key) or 13
+
+-- Returns true if an item is a Consumable (potions, food, drink, elixirs, flasks, scrolls, etc.)
+function Pricing:IsConsumableItem(item)
+    if not item then
+        return false
+    end
+    local classID = item.classID
+    if classID == nil and (item.itemLink or item.itemID) then
+        local getInfo = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+        if getInfo then
+            local _, _, _, _, _, cid = getInfo(item.itemLink or item.itemID)
+            classID = cid
+        end
+    end
+    return classID == CONSUMABLE_CLASS_ID
+end
+
+local function ApplyConsumableVendorFilter(result, item)
+    local skipConsumables = (Dropit.db == nil) or (Dropit.db.skipVendorConsumables ~= false)
+    if result.category == "VENDOR" and skipConsumables and Pricing:IsConsumableItem(item) then
+        result.category = "NONE"
+        result.reason = "Consumable"
+    end
+    return result
+end
 
 -- Returns true if a Common (white) item is a crafting material, recipe, reagent, bag, or enhancement
 function Pricing:IsCommonAHMaterial(item)
@@ -292,7 +318,7 @@ function Pricing:ClassifyItem(item)
             result.effectiveTotal = vendorTotal
             result.valueSource = "Vendor"
             result.ahExpiredForcedVendor = true
-            return result
+            return ApplyConsumableVendorFilter(result, item)
         elseif hitExpiredLimit and quality >= 3 then
             result.ahExpiredProtected = true
         end
@@ -345,7 +371,7 @@ function Pricing:ClassifyItem(item)
                 result.effectiveTotal = vendorTotal
                 result.valueSource = "Vendor"
             end
-            return result
+            return ApplyConsumableVendorFilter(result, item)
         end
     end
 
@@ -365,7 +391,7 @@ function Pricing:ClassifyItem(item)
         result.reason = "Vendor (no AH data)"
     end
 
-    return result
+    return ApplyConsumableVendorFilter(result, item)
 end
 
 -- Passive C_AuctionHouse listener so Dropit learns AH prices organically on WoW Forever 1.60.1

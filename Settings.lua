@@ -530,7 +530,7 @@ function SettingsPanel:Init()
     -- =================================================================
     local sellPage = self.tabPages.SELL
 
-    local ahQualCard = CreateCard(sellPage, 0, 122, "Minimum Auction House Quality")
+    local ahQualCard = CreateCard(sellPage, 0, 148, "Minimum Auction House Quality")
 
     local ahQualPrompt = ahQualCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     ahQualPrompt:SetPoint("TOPLEFT", ahQualCard, "TOPLEFT", 16, -38)
@@ -567,7 +567,18 @@ function SettingsPanel:Init()
         end
     end)
 
-    local profitCard = CreateCard(sellPage, -134, 178, "AH vs. Vendor Profit Thresholds")
+    local cbSkipConsumables = CreateCheckbox(
+        ahQualCard, 12, -114,
+        "Do not flag Consumables (potions, food, drink, scrolls) for Vendor",
+        function() return Dropit.db and Dropit.db.skipVendorConsumables ~= false end,
+        function(v)
+            Dropit.db.skipVendorConsumables = v
+            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+        end
+    )
+    addRefresher(function() cbSkipConsumables:Refresh() end)
+
+    local profitCard = CreateCard(sellPage, -160, 178, "AH vs. Vendor Profit Thresholds")
 
     local ahSlider = CreateSliderControl(
         profitCard, 16, -38, 256, 0, 100, 5,
@@ -652,7 +663,7 @@ function SettingsPanel:Init()
         end
     end)
 
-    local expiredCard = CreateCard(sellPage, -324, 114, "Unsold / Expired Auctions")
+    local expiredCard = CreateCard(sellPage, -350, 114, "Unsold / Expired Auctions")
 
     local expiredLabel = expiredCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     expiredLabel:SetPoint("TOPLEFT", expiredCard, "TOPLEFT", 16, -38)

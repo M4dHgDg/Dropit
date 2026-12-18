@@ -5,7 +5,7 @@ ns.Dropit = Dropit
 _G.Dropit = Dropit
 
 Dropit.ADDON_NAME = ADDON_NAME
-Dropit.VERSION = "1.4.1"
+Dropit.VERSION = "1.4.2"
 
 -- 12.0 / Forever 1.60.1 combat & instance secret-value guard
 Dropit.IsSecret = issecretvalue or function() return false end
@@ -18,6 +18,7 @@ Dropit.DEFAULTS = {
     ahMinProfitCopper = 20,          -- Minimum total stack profit over vendor in copper (default 20c)
     includeAHCut = true,             -- Account for 5% Auction House cut when comparing AH vs Vendor
     ahMinQualityMode = "COMMON_MATS",-- POOR, COMMON, COMMON_MATS (grey & white gear = Vendor; white mats/recipes = AH), UNCOMMON
+    skipVendorConsumables = true,    -- Never flag consumables (potions, food, drink, elixirs, scrolls) as Vendor items
     includePoorInAH = false,         -- Legacy mirror (true only when ahMinQualityMode == "POOR")
     maxAHExpired = 2,                -- Auto-switch non-stackable <= Uncommon items to Vendor after N AH expirations (0 = Off)
     maxDropQuality = 2,              -- 0=Poor, 1=Common, 2=Uncommon, 3=Rare (default protects Rare/Epic)
