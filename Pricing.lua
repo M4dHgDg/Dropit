@@ -5,8 +5,51 @@ local Pricing = {}
 Dropit.Pricing = Pricing
 
 local AH_CACHE_MAX_AGE_SECONDS = 14 * 24 * 60 * 60 -- 14 days
+local CONTAINER_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Container) or 1
+local REAGENT_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Reagent) or 5
+local TRADEGOODS_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Tradegoods) or 7
+local ITEM_ENHANCEMENT_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.ItemEnhancement) or 8
+local RECIPE_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Recipe) or 9
 local QUEST_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Questitem) or 12
 local KEY_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Key) or 13
+
+-- Returns true if a Common (white) item is a crafting material, recipe, reagent, bag, or enhancement
+function Pricing:IsCommonAHMaterial(item)
+    if not item then
+        return false
+    end
+    local classID = item.classID
+    if classID == nil and (item.itemLink or item.itemID) then
+        local getInfo = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+        if getInfo then
+            local _, _, _, _, _, cid = getInfo(item.itemLink or item.itemID)
+            classID = cid
+        end
+    end
+    return classID == TRADEGOODS_CLASS_ID
+        or classID == RECIPE_CLASS_ID
+        or classID == REAGENT_CLASS_ID
+        or classID == CONTAINER_CLASS_ID
+        or classID == ITEM_ENHANCEMENT_CLASS_ID
+end
+
+-- Checks whether an item's quality meets the user's configured Min AH Quality policy
+function Pricing:IsQualityAllowedForAH(item, quality)
+    local mode = Dropit.GetAHQualityMode and Dropit:GetAHQualityMode() or "COMMON_MATS"
+    if quality >= 2 then
+        return true
+    elseif quality == 1 then
+        if mode == "POOR" or mode == "COMMON" then
+            return true
+        elseif mode == "COMMON_MATS" then
+            return self:IsCommonAHMaterial(item)
+        end
+        return false
+    elseif quality == 0 then
+        return mode == "POOR"
+    end
+    return false
+end
 
 function Pricing:GetRealmCache()
     if not Dropit.db then
@@ -187,9 +230,9 @@ function Pricing:ClassifyItem(item)
     result.vendorUnit = vendorUnit
     result.vendorTotal = vendorTotal
 
-    -- Soulbound items are never recommended for AH; Poor (grey) items are included when enabled
-    local includePoor = (Dropit.db == nil) or (Dropit.db.includePoorInAH ~= false)
-    local canAuction = (not item.isBound) and (includePoor or quality >= 1)
+    -- Soulbound items are never recommended for AH; quality eligibility follows ahMinQualityMode
+    local qualityAllowedForAH = self:IsQualityAllowedForAH(item, quality)
+    local canAuction = (not item.isBound) and qualityAllowedForAH
     local ahUnit, ahSource = nil, nil
     if canAuction then
         ahUnit, ahSource = self:GetAuctionPrice(item.itemLink, itemID)
@@ -314,8 +357,10 @@ function Pricing:ClassifyItem(item)
 
     if item.isBound then
         result.reason = "Vendor (Soulbound)"
-    elseif quality == 0 then
+    elseif quality == 0 and not qualityAllowedForAH then
         result.reason = "Vendor (Poor)"
+    elseif quality == 1 and not qualityAllowedForAH then
+        result.reason = "Vendor (Common)"
     else
         result.reason = "Vendor (no AH data)"
     end

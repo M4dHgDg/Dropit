@@ -4,6 +4,8 @@ local Dropit = ns.Dropit
 local SettingsPanel = {}
 Dropit.SettingsPanel = SettingsPanel
 
+local PANEL_WIDTH = 580
+
 local QUALITY_CHOICES = {
     { q = 0, label = "Poor",     color = "FF9D9D9D" },
     { q = 1, label = "Common",   color = "FFFFFFFF" },
@@ -34,16 +36,95 @@ local MIN_PROFIT_PRESETS = {
     { val = 500, label = "5s" },
 }
 
-local function CreateSectionHeader(parent, x, y, text)
-    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-    fs:SetText("|cFFFFD100" .. text .. "|r")
+local EXPIRED_PRESETS = {
+    { label = "Off", val = 0 },
+    { label = "1x",  val = 1 },
+    { label = "2x",  val = 2 },
+    { label = "3x",  val = 3 },
+    { label = "5x",  val = 5 },
+}
 
-    local line = parent:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(1.0, 0.82, 0.0, 0.25)
-    line:SetSize(560, 1)
-    line:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3)
-    return fs
+local SETTINGS_TABS = {
+    { id = "DROP",       label = "Drop & Loot" },
+    { id = "SELL",       label = "Sell & AH" },
+    { id = "APPEARANCE", label = "Appearance" },
+    { id = "GENERAL",    label = "General & Data" },
+}
+
+local function CreateCard(parent, yOffset, height, titleText)
+    local card = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    card:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, yOffset)
+    card:SetSize(PANEL_WIDTH, height)
+    card:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8x8",
+        edgeFile = "Interface\\Buttons\\WHITE8x8",
+        edgeSize = 1,
+    })
+    card:SetBackdropColor(0.08, 0.08, 0.11, 0.72)
+    card:SetBackdropBorderColor(0.25, 0.25, 0.32, 0.90)
+
+    local title = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -10)
+    title:SetText("|cFFFFD100" .. titleText .. "|r")
+
+    local line = card:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(1.0, 0.82, 0.0, 0.22)
+    line:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -27)
+    line:SetPoint("TOPRIGHT", card, "TOPRIGHT", -14, -27)
+    line:SetHeight(1)
+
+    return card
+end
+
+local function CreateTabButton(parent, width, height, text, onClick)
+    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    btn:SetSize(width, height)
+    btn:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8x8",
+        edgeFile = "Interface\\Buttons\\WHITE8x8",
+        edgeSize = 1,
+    })
+
+    local accent = btn:CreateTexture(nil, "OVERLAY")
+    accent:SetColorTexture(1.0, 0.82, 0.12, 1.0)
+    accent:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+    accent:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -1, -1)
+    accent:SetHeight(2)
+    btn.accent = accent
+
+    local lbl = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    lbl:SetPoint("CENTER", btn, "CENTER", 0, -1)
+    lbl:SetText(text or "")
+    btn.label = lbl
+
+    function btn:SetSelected(selected)
+        self._selected = (selected == true)
+        if self._selected then
+            self:SetBackdropColor(0.14, 0.18, 0.25, 1.0)
+            self:SetBackdropBorderColor(0.85, 0.70, 0.20, 0.95)
+            self.accent:Show()
+            self.label:SetTextColor(1.0, 0.86, 0.25)
+        else
+            self:SetBackdropColor(0.09, 0.09, 0.12, 0.92)
+            self:SetBackdropBorderColor(0.24, 0.24, 0.30, 0.90)
+            self.accent:Hide()
+            self.label:SetTextColor(0.75, 0.75, 0.80)
+        end
+    end
+
+    btn:SetScript("OnClick", onClick)
+    btn:SetScript("OnEnter", function(self)
+        if not self._selected then
+            self:SetBackdropColor(0.16, 0.16, 0.22, 1.0)
+            self.label:SetTextColor(1.0, 1.0, 1.0)
+        end
+    end)
+    btn:SetScript("OnLeave", function(self)
+        self:SetSelected(self._selected)
+    end)
+
+    btn:SetSelected(false)
+    return btn
 end
 
 local function CreateChoiceButton(parent, width, height, text)
@@ -87,7 +168,7 @@ end
 
 local function CreateColorSwatch(parent, colorDef, onClick)
     local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    btn:SetSize(22, 20)
+    btn:SetSize(24, 22)
     btn:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
         edgeFile = "Interface\\Buttons\\WHITE8x8",
@@ -125,10 +206,10 @@ end
 
 local function CreateNumericBox(parent, width, suffixText, onCommit)
     local holder = CreateFrame("Frame", nil, parent)
-    holder:SetSize(width + 16, 20)
+    holder:SetSize(width + 16, 22)
 
     local eb = CreateFrame("EditBox", nil, holder, "BackdropTemplate")
-    eb:SetSize(width, 20)
+    eb:SetSize(width, 22)
     eb:SetPoint("LEFT", holder, "LEFT", 0, 0)
     eb:SetAutoFocus(false)
     if eb.SetNumeric then eb:SetNumeric(true) end
@@ -140,11 +221,11 @@ local function CreateNumericBox(parent, width, suffixText, onCommit)
         edgeFile = "Interface\\Buttons\\WHITE8x8",
         edgeSize = 1,
     })
-    eb:SetBackdropColor(0.08, 0.08, 0.11, 0.95)
+    eb:SetBackdropColor(0.06, 0.06, 0.09, 0.95)
     eb:SetBackdropBorderColor(0.35, 0.35, 0.42, 0.95)
 
     local suffix = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    suffix:SetPoint("LEFT", eb, "RIGHT", 3, 0)
+    suffix:SetPoint("LEFT", eb, "RIGHT", 4, 0)
     suffix:SetText(suffixText)
 
     local function commit()
@@ -165,7 +246,7 @@ local function CreateCheckbox(parent, x, y, labelText, getVal, setVal)
     cb:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
 
     local lbl = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    lbl:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+    lbl:SetPoint("LEFT", cb, "RIGHT", 5, 0)
     lbl:SetText(labelText)
 
     cb:SetScript("OnClick", function(self)
@@ -181,7 +262,7 @@ end
 local function CreateSliderControl(parent, x, y, width, minVal, maxVal, step, titleText, formatValue, getVal, setVal)
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-    holder:SetSize(width, 36)
+    holder:SetSize(width, 38)
 
     local title = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     title:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
@@ -192,7 +273,7 @@ local function CreateSliderControl(parent, x, y, width, minVal, maxVal, step, ti
 
     local slider = CreateFrame("Slider", nil, holder, "BackdropTemplate")
     slider:SetOrientation("HORIZONTAL")
-    slider:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -16)
+    slider:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -18)
     slider:SetSize(width, 14)
     slider:SetMinMaxValues(minVal, maxVal)
     slider:SetValueStep(step)
@@ -204,7 +285,7 @@ local function CreateSliderControl(parent, x, y, width, minVal, maxVal, step, ti
         edgeFile = "Interface\\Buttons\\WHITE8x8",
         edgeSize = 1,
     })
-    slider:SetBackdropColor(0.08, 0.08, 0.11, 0.95)
+    slider:SetBackdropColor(0.06, 0.06, 0.09, 0.95)
     slider:SetBackdropBorderColor(0.32, 0.32, 0.38, 0.95)
 
     local thumb = slider:CreateTexture(nil, "ARTWORK")
@@ -234,6 +315,20 @@ local function CreateSliderControl(parent, x, y, width, minVal, maxVal, step, ti
     return holder
 end
 
+function SettingsPanel:SelectTab(tabId)
+    if not self.tabPages or not self.tabPages[tabId] then
+        tabId = "DROP"
+    end
+    self.activeTab = tabId
+    for id, page in pairs(self.tabPages) do
+        page:SetShown(id == tabId)
+    end
+    for id, btn in pairs(self.tabButtons) do
+        btn:SetSelected(id == tabId)
+    end
+    self:Refresh()
+end
+
 function SettingsPanel:Init()
     if self.panel or not CreateFrame then
         return
@@ -243,27 +338,60 @@ function SettingsPanel:Init()
     panel.name = "Dropit"
     self.panel = panel
     self.refreshers = {}
+    self.tabPages = {}
+    self.tabButtons = {}
+    self.activeTab = "DROP"
 
     local function addRefresher(fn)
         self.refreshers[#self.refreshers + 1] = fn
     end
 
+    -- =================================================================
+    -- HEADER & TOP NAVIGATION TABS
+    -- =================================================================
     local header = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     header:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -12)
     header:SetText("|cFFFFD100Dropit|r  |cFF999999v" .. Dropit.VERSION .. "|r")
 
     local desc = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    desc:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -2)
-    desc:SetText("Smart bag space helper, animated drop themes, Ctrl+Shift+Click item locking, and Shop/AH sell colorizer.")
+    desc:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -3)
+    desc:SetText("Smart bag space helper, Loot Swap, animated drop themes, and Shop/AH sell colorizer.")
+
+    local tabBar = CreateFrame("Frame", nil, panel)
+    tabBar:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -52)
+    tabBar:SetSize(PANEL_WIDTH, 26)
+
+    local tabGap = 6
+    local tabW = math.floor((PANEL_WIDTH - (tabGap * (#SETTINGS_TABS - 1))) / #SETTINGS_TABS)
+    for i, def in ipairs(SETTINGS_TABS) do
+        local btn = CreateTabButton(tabBar, tabW, 26, def.label, function()
+            SettingsPanel:SelectTab(def.id)
+        end)
+        btn:SetPoint("TOPLEFT", tabBar, "TOPLEFT", (i - 1) * (tabW + tabGap), 0)
+        self.tabButtons[def.id] = btn
+
+        local page = CreateFrame("Frame", nil, panel)
+        page:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -88)
+        page:SetSize(PANEL_WIDTH, 470)
+        page:Hide()
+        self.tabPages[def.id] = page
+    end
+
+    local tabDivider = panel:CreateTexture(nil, "ARTWORK")
+    tabDivider:SetColorTexture(1.0, 0.82, 0.0, 0.25)
+    tabDivider:SetPoint("TOPLEFT", tabBar, "BOTTOMLEFT", 0, -4)
+    tabDivider:SetSize(PANEL_WIDTH, 1)
 
     -- =================================================================
-    -- SECTION 1: DROP HIGHLIGHT & THEMES
+    -- TAB 1: DROP & LOOT
     -- =================================================================
-    CreateSectionHeader(panel, 16, -46, "Drop Highlight (Low Bag Space)")
+    local dropPage = self.tabPages.DROP
+
+    local lowBagCard = CreateCard(dropPage, 0, 214, "Low Bag Space & Alerts")
 
     local cbDrop = CreateCheckbox(
-        panel, 14, -64,
-        "Highlight cheapest stack to drop (full value)",
+        lowBagCard, 12, -36,
+        "Highlight cheapest stack to drop (uses full stack value)",
         function() return Dropit.db and Dropit.db.highlightDropOnLowBags ~= false end,
         function(v)
             Dropit.db.highlightDropOnLowBags = v
@@ -272,42 +400,19 @@ function SettingsPanel:Init()
     )
     addRefresher(function() cbDrop:Refresh() end)
 
-    local cbLootSwap = CreateCheckbox(
-        panel, 315, -64,
-        "Loot Swap card when bags are full",
-        function() return Dropit.db and Dropit.db.enableLootSwap ~= false end,
+    local cbLootAlert = CreateCheckbox(
+        lowBagCard, 12, -62,
+        "Alert on low bag space while looting (on-screen & chat)",
+        function() return Dropit.db and Dropit.db.lowBagLootAlert ~= false end,
         function(v)
-            Dropit.db.enableLootSwap = v
-            if not v and Dropit.LootSwap then Dropit.LootSwap:Hide() end
+            Dropit.db.lowBagLootAlert = v
         end
     )
-    addRefresher(function() cbLootSwap:Refresh() end)
-
-    local cbDropCompletedQ = CreateCheckbox(
-        panel, 14, -84,
-        "Drop completed / abandoned grey quest items",
-        function() return Dropit.db and Dropit.db.dropCompletedQuestItems ~= false end,
-        function(v)
-            Dropit.db.dropCompletedQuestItems = v
-            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
-        end
-    )
-    addRefresher(function() cbDropCompletedQ:Refresh() end)
-
-    local cbDropGreyActiveQ = CreateCheckbox(
-        panel, 315, -84,
-        "Also allow dropping active grey quests",
-        function() return Dropit.db and Dropit.db.dropGreyActiveQuests == true end,
-        function(v)
-            Dropit.db.dropGreyActiveQuests = v
-            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
-        end
-    )
-    addRefresher(function() cbDropGreyActiveQ:Refresh() end)
+    addRefresher(function() cbLootAlert:Refresh() end)
 
     local thresholdSlider = CreateSliderControl(
-        panel, 16, -110, 290, 1, 100, 1,
-        "Highlight when free bag slots are fewer than:",
+        lowBagCard, 16, -96, 272, 1, 100, 1,
+        "Trigger when free general bag slots are fewer than:",
         function(v)
             if v >= 100 then
                 return "|cFF33E66BAlways (100)|r"
@@ -325,9 +430,9 @@ function SettingsPanel:Init()
 
     local presetButtons = {}
     for i, preset in ipairs(THRESHOLD_PRESETS) do
-        local pb = CreateChoiceButton(panel, preset.val >= 100 and 52 or 34, 20, preset.label)
+        local pb = CreateChoiceButton(lowBagCard, preset.val >= 100 and 54 or 36, 22, preset.label)
         if i == 1 then
-            pb:SetPoint("LEFT", thresholdSlider, "RIGHT", 12, -6)
+            pb:SetPoint("LEFT", thresholdSlider, "RIGHT", 14, -7)
         else
             pb:SetPoint("LEFT", presetButtons[i - 1], "RIGHT", 4, 0)
         end
@@ -347,8 +452,8 @@ function SettingsPanel:Init()
     end)
 
     local countSlider = CreateSliderControl(
-        panel, 16, -150, 210, 1, 5, 1,
-        "Items highlighted at once:",
+        lowBagCard, 16, -154, 272, 1, 5, 1,
+        "Cheapest stacks highlighted at once:",
         function(v) return "|cFFFFD100" .. tostring(v) .. "|r" end,
         function() return (Dropit.db and Dropit.db.dropHighlightCount) or 1 end,
         function(v)
@@ -358,17 +463,52 @@ function SettingsPanel:Init()
     )
     addRefresher(function() countSlider:Refresh() end)
 
-    local qualLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    qualLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 250, -150)
-    qualLabel:SetText("Max drop quality:")
+    local lootProtCard = CreateCard(dropPage, -226, 198, "Loot Swap & Drop Protection")
+
+    local cbLootSwap = CreateCheckbox(
+        lootProtCard, 12, -36,
+        "Show Loot Swap comparison card when bags are full",
+        function() return Dropit.db and Dropit.db.enableLootSwap ~= false end,
+        function(v)
+            Dropit.db.enableLootSwap = v
+            if not v and Dropit.LootSwap then Dropit.LootSwap:Hide() end
+        end
+    )
+    addRefresher(function() cbLootSwap:Refresh() end)
+
+    local cbDropCompletedQ = CreateCheckbox(
+        lootProtCard, 12, -62,
+        "Allow dropping leftover completed / abandoned grey quest items",
+        function() return Dropit.db and Dropit.db.dropCompletedQuestItems ~= false end,
+        function(v)
+            Dropit.db.dropCompletedQuestItems = v
+            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+        end
+    )
+    addRefresher(function() cbDropCompletedQ:Refresh() end)
+
+    local cbDropGreyActiveQ = CreateCheckbox(
+        lootProtCard, 12, -88,
+        "Also allow dropping active grey quest items still in your quest log",
+        function() return Dropit.db and Dropit.db.dropGreyActiveQuests == true end,
+        function(v)
+            Dropit.db.dropGreyActiveQuests = v
+            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+        end
+    )
+    addRefresher(function() cbDropGreyActiveQ:Refresh() end)
+
+    local qualLabel = lootProtCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    qualLabel:SetPoint("TOPLEFT", lootProtCard, "TOPLEFT", 16, -124)
+    qualLabel:SetText("Max drop quality (higher rarities are always protected):")
 
     local qualButtons = {}
     for i, qDef in ipairs(QUALITY_CHOICES) do
-        local qb = CreateChoiceButton(panel, 68, 21, "|c" .. qDef.color .. qDef.label .. "|r")
+        local qb = CreateChoiceButton(lootProtCard, 92, 24, "|c" .. qDef.color .. qDef.label .. "|r")
         if i == 1 then
-            qb:SetPoint("TOPLEFT", qualLabel, "BOTTOMLEFT", 0, -4)
+            qb:SetPoint("TOPLEFT", qualLabel, "BOTTOMLEFT", 0, -6)
         else
-            qb:SetPoint("LEFT", qualButtons[i - 1], "RIGHT", 4, 0)
+            qb:SetPoint("LEFT", qualButtons[i - 1], "RIGHT", 8, 0)
         end
         qb.qualityVal = qDef.q
         qb:SetScript("OnClick", function()
@@ -385,19 +525,184 @@ function SettingsPanel:Init()
         end
     end)
 
-    local themeLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    themeLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -190)
-    themeLabel:SetText("Drop highlight theme (live preview):")
+    -- =================================================================
+    -- TAB 2: SELL & AH
+    -- =================================================================
+    local sellPage = self.tabPages.SELL
+
+    local ahQualCard = CreateCard(sellPage, 0, 122, "Minimum Auction House Quality")
+
+    local ahQualPrompt = ahQualCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ahQualPrompt:SetPoint("TOPLEFT", ahQualCard, "TOPLEFT", 16, -38)
+    ahQualPrompt:SetText("Choose which item rarities Dropit should evaluate for Auction House sales:")
+
+    local ahQualButtons = {}
+    for i, mDef in ipairs(Dropit.AH_QUALITY_MODES) do
+        local mb = CreateChoiceButton(ahQualCard, 132, 24, "|c" .. mDef.color .. mDef.label .. "|r")
+        if i == 1 then
+            mb:SetPoint("TOPLEFT", ahQualPrompt, "BOTTOMLEFT", 0, -6)
+        else
+            mb:SetPoint("LEFT", ahQualButtons[i - 1], "RIGHT", 6, 0)
+        end
+        mb.modeId = mDef.id
+        mb:SetScript("OnClick", function()
+            Dropit:SetAHQualityMode(mDef.id)
+        end)
+        ahQualButtons[i] = mb
+    end
+
+    local ahQualDesc = ahQualCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ahQualDesc:SetPoint("TOPLEFT", ahQualButtons[1], "BOTTOMLEFT", 0, -8)
+    ahQualDesc:SetWidth(PANEL_WIDTH - 32)
+    ahQualDesc:SetJustifyH("LEFT")
+
+    addRefresher(function()
+        local cur = Dropit:GetAHQualityMode()
+        for _, mb in ipairs(ahQualButtons) do
+            mb:SetSelected(cur == mb.modeId)
+        end
+        local def = Dropit.AH_QUALITY_MODE_MAP[cur]
+        if def then
+            ahQualDesc:SetText("|cFFC8D2E0" .. def.desc .. "|r")
+        end
+    end)
+
+    local profitCard = CreateCard(sellPage, -134, 178, "AH vs. Vendor Profit Thresholds")
+
+    local ahSlider = CreateSliderControl(
+        profitCard, 16, -38, 256, 0, 100, 5,
+        "Min AH margin (% over vendor):",
+        function(v) return "|cFF40B8FF+" .. tostring(v) .. "%|r" end,
+        function() return (Dropit.db and Dropit.db.ahProfitPercent) or 10 end,
+        function(v)
+            Dropit.db.ahProfitPercent = v
+            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+        end
+    )
+    addRefresher(function() ahSlider:Refresh() end)
+
+    local cbCut = CreateCheckbox(
+        profitCard, 296, -50,
+        "Deduct 5% Auction House cut",
+        function() return Dropit.db and Dropit.db.includeAHCut ~= false end,
+        function(v)
+            Dropit.db.includeAHCut = v
+            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+        end
+    )
+    addRefresher(function() cbCut:Refresh() end)
+
+    local minProfitLabel = profitCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    minProfitLabel:SetPoint("TOPLEFT", profitCard, "TOPLEFT", 16, -92)
+    minProfitLabel:SetText("Min total stack profit over vendor (skip tiny copper gains):")
+
+    local goldBox, silverBox, copperBox
+    local suppressMoneyBoxes = false
+    local function CommitMinProfitBoxes()
+        if suppressMoneyBoxes or not Dropit.db then return end
+        local g = tonumber(goldBox.editBox:GetText()) or 0
+        local s = tonumber(silverBox.editBox:GetText()) or 0
+        local c = tonumber(copperBox.editBox:GetText()) or 0
+        g = math.max(0, math.floor(g))
+        s = math.max(0, math.min(99, math.floor(s)))
+        c = math.max(0, math.min(99, math.floor(c)))
+        Dropit.db.ahMinProfitCopper = (g * 10000) + (s * 100) + c
+        if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+        SettingsPanel:Refresh()
+    end
+
+    goldBox = CreateNumericBox(profitCard, 38, "|cFFFFD700g|r", CommitMinProfitBoxes)
+    goldBox:SetPoint("TOPLEFT", minProfitLabel, "BOTTOMLEFT", 0, -6)
+    silverBox = CreateNumericBox(profitCard, 34, "|cFFC7C7CFs|r", CommitMinProfitBoxes)
+    silverBox:SetPoint("LEFT", goldBox, "RIGHT", 6, 0)
+    copperBox = CreateNumericBox(profitCard, 34, "|cFFEDA55Fc|r", CommitMinProfitBoxes)
+    copperBox:SetPoint("LEFT", silverBox, "RIGHT", 6, 0)
+
+    local profitPresetButtons = {}
+    for i, pr in ipairs(MIN_PROFIT_PRESETS) do
+        local pb = CreateChoiceButton(profitCard, 42, 22, pr.label)
+        if i == 1 then
+            pb:SetPoint("LEFT", copperBox, "RIGHT", 16, 0)
+        else
+            pb:SetPoint("LEFT", profitPresetButtons[i - 1], "RIGHT", 4, 0)
+        end
+        pb.presetVal = pr.val
+        pb:SetScript("OnClick", function()
+            Dropit.db.ahMinProfitCopper = pr.val
+            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+            SettingsPanel:Refresh()
+        end)
+        profitPresetButtons[i] = pb
+    end
+
+    local profitHint = profitCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    profitHint:SetPoint("TOPLEFT", goldBox, "BOTTOMLEFT", 0, -10)
+    profitHint:SetText("Both the percentage margin and minimum profit must be met before marking an item for AH.")
+
+    addRefresher(function()
+        local total = (Dropit.db and Dropit.db.ahMinProfitCopper)
+        if total == nil then total = 20 end
+        suppressMoneyBoxes = true
+        goldBox.editBox:SetText(tostring(math.floor(total / 10000)))
+        silverBox.editBox:SetText(tostring(math.floor((total % 10000) / 100)))
+        copperBox.editBox:SetText(tostring(total % 100))
+        suppressMoneyBoxes = false
+        for _, pb in ipairs(profitPresetButtons) do
+            pb:SetSelected(total == pb.presetVal)
+        end
+    end)
+
+    local expiredCard = CreateCard(sellPage, -324, 114, "Unsold / Expired Auctions")
+
+    local expiredLabel = expiredCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    expiredLabel:SetPoint("TOPLEFT", expiredCard, "TOPLEFT", 16, -38)
+    expiredLabel:SetText("Auto-switch non-stackable <= Uncommon items to Vendor after expiring on AH:")
+
+    local expiredButtons = {}
+    for i, ep in ipairs(EXPIRED_PRESETS) do
+        local eb = CreateChoiceButton(expiredCard, 64, 22, ep.label)
+        if i == 1 then
+            eb:SetPoint("TOPLEFT", expiredLabel, "BOTTOMLEFT", 0, -6)
+        else
+            eb:SetPoint("LEFT", expiredButtons[i - 1], "RIGHT", 6, 0)
+        end
+        eb.presetVal = ep.val
+        eb:SetScript("OnClick", function()
+            Dropit.db.maxAHExpired = ep.val
+            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+            SettingsPanel:Refresh()
+        end)
+        expiredButtons[i] = eb
+    end
+
+    local expiredHint = expiredCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    expiredHint:SetPoint("TOPLEFT", expiredButtons[1], "BOTTOMLEFT", 0, -8)
+    expiredHint:SetText("Rare & Epic gear stay protected (tooltip warning only). Stackable crafting mats are ignored.")
+
+    addRefresher(function()
+        local cur = (Dropit.db and Dropit.db.maxAHExpired)
+        if cur == nil then cur = 2 end
+        for _, eb in ipairs(expiredButtons) do
+            eb:SetSelected(cur == eb.presetVal)
+        end
+    end)
+
+    -- =================================================================
+    -- TAB 3: APPEARANCE
+    -- =================================================================
+    local appearPage = self.tabPages.APPEARANCE
+
+    local themeCard = CreateCard(appearPage, 0, 146, "Drop Highlight Theme (Live Preview)")
 
     local themeButtons = {}
     local cols = 2
-    local btnW = 195
-    local btnH = 21
+    local btnW = 186
+    local btnH = 24
     for i, theme in ipairs(Dropit.DROP_THEMES) do
         local row = math.floor((i - 1) / cols)
         local col = (i - 1) % cols
-        local tb = CreateChoiceButton(panel, btnW, btnH, theme.name)
-        tb:SetPoint("TOPLEFT", themeLabel, "BOTTOMLEFT", col * (btnW + 6), -4 - (row * (btnH + 4)))
+        local tb = CreateChoiceButton(themeCard, btnW, btnH, theme.name)
+        tb:SetPoint("TOPLEFT", themeCard, "TOPLEFT", 16 + col * (btnW + 8), -40 - (row * (btnH + 6)))
         tb.themeId = theme.id
         tb:SetScript("OnClick", function()
             Dropit:SetDropTheme(theme.id)
@@ -406,24 +711,24 @@ function SettingsPanel:Init()
         themeButtons[i] = tb
     end
 
-    local previewBox = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    previewBox:SetSize(130, 71)
-    previewBox:SetPoint("TOPLEFT", themeLabel, "BOTTOMLEFT", 2 * (btnW + 6) + 12, -4)
+    local previewBox = CreateFrame("Frame", nil, themeCard, "BackdropTemplate")
+    previewBox:SetSize(150, 84)
+    previewBox:SetPoint("TOPRIGHT", themeCard, "TOPRIGHT", -16, -40)
     previewBox:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
         edgeFile = "Interface\\Buttons\\WHITE8x8",
         edgeSize = 1,
     })
-    previewBox:SetBackdropColor(0.06, 0.06, 0.09, 0.95)
+    previewBox:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
     previewBox:SetBackdropBorderColor(0.28, 0.28, 0.34, 0.95)
 
     local previewCaption = previewBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    previewCaption:SetPoint("TOP", previewBox, "TOP", 0, -4)
+    previewCaption:SetPoint("TOP", previewBox, "TOP", 0, -6)
     previewCaption:SetText("Live Preview")
 
     local previewIconFrame = CreateFrame("Frame", nil, previewBox)
-    previewIconFrame:SetSize(38, 38)
-    previewIconFrame:SetPoint("CENTER", previewBox, "CENTER", 0, -7)
+    previewIconFrame:SetSize(42, 42)
+    previewIconFrame:SetPoint("CENTER", previewBox, "CENTER", 0, -8)
 
     local sampleTex = previewIconFrame:CreateTexture(nil, "BACKGROUND")
     sampleTex:SetAllPoints(previewIconFrame)
@@ -446,14 +751,11 @@ function SettingsPanel:Init()
         end
     end)
 
-    -- =================================================================
-    -- SECTION 2: SHOP & AH SELL HELPER, COLORS & PROFIT THRESHOLDS
-    -- =================================================================
-    CreateSectionHeader(panel, 16, -284, "Shop & Auction House Sell Helper")
+    local colorCard = CreateCard(appearPage, -158, 134, "Shop & Auction House Colors")
 
     local cbMerchant = CreateCheckbox(
-        panel, 14, -302,
-        "Auto-highlight bags in Shops & Auction House",
+        colorCard, 12, -36,
+        "Auto-highlight bags when opening Shops & Auction House",
         function() return Dropit.db and Dropit.db.autoSellHelperAtMerchant ~= false end,
         function(v)
             Dropit.db.autoSellHelperAtMerchant = v
@@ -468,8 +770,8 @@ function SettingsPanel:Init()
     addRefresher(function() cbMerchant:Refresh() end)
 
     local cbContextOrbit = CreateCheckbox(
-        panel, 286, -302,
-        "Animated Orbit in Shop (Vendor) & AH (AH)",
+        colorCard, 12, -62,
+        "Animated orbit on Vendor items in Shop & AH items at Auction House",
         function() return Dropit.db and Dropit.db.contextOrbitAnimation ~= false end,
         function(v)
             Dropit.db.contextOrbitAnimation = v
@@ -480,36 +782,36 @@ function SettingsPanel:Init()
     )
     addRefresher(function() cbContextOrbit:Refresh() end)
 
-    local ahColorLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    ahColorLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -328)
+    local ahColorLabel = colorCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ahColorLabel:SetPoint("TOPLEFT", colorCard, "TOPLEFT", 16, -98)
     ahColorLabel:SetText("AH Color:")
 
     local ahSwatches = {}
     for i, cDef in ipairs(Dropit.SELL_COLORS) do
-        local sw = CreateColorSwatch(panel, cDef, function(id)
+        local sw = CreateColorSwatch(colorCard, cDef, function(id)
             Dropit:SetAHColor(id)
         end)
         if i == 1 then
-            sw:SetPoint("LEFT", ahColorLabel, "RIGHT", 8, 0)
+            sw:SetPoint("LEFT", ahColorLabel, "RIGHT", 10, 0)
         else
-            sw:SetPoint("LEFT", ahSwatches[i - 1], "RIGHT", 4, 0)
+            sw:SetPoint("LEFT", ahSwatches[i - 1], "RIGHT", 5, 0)
         end
         ahSwatches[i] = sw
     end
 
-    local vendorColorLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    vendorColorLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 286, -328)
+    local vendorColorLabel = colorCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    vendorColorLabel:SetPoint("TOPLEFT", colorCard, "TOPLEFT", 286, -98)
     vendorColorLabel:SetText("Vendor Color:")
 
     local vendorSwatches = {}
     for i, cDef in ipairs(Dropit.SELL_COLORS) do
-        local sw = CreateColorSwatch(panel, cDef, function(id)
+        local sw = CreateColorSwatch(colorCard, cDef, function(id)
             Dropit:SetVendorColor(id)
         end)
         if i == 1 then
-            sw:SetPoint("LEFT", vendorColorLabel, "RIGHT", 8, 0)
+            sw:SetPoint("LEFT", vendorColorLabel, "RIGHT", 10, 0)
         else
-            sw:SetPoint("LEFT", vendorSwatches[i - 1], "RIGHT", 4, 0)
+            sw:SetPoint("LEFT", vendorSwatches[i - 1], "RIGHT", 5, 0)
         end
         vendorSwatches[i] = sw
     end
@@ -521,29 +823,19 @@ function SettingsPanel:Init()
         for _, sw in ipairs(vendorSwatches) do sw:SetSelected(sw.colorId == vId) end
     end)
 
-    local ahSlider = CreateSliderControl(
-        panel, 16, -354, 240, 0, 100, 5,
-        "Min AH margin (% over vendor):",
-        function(v) return "|cFF40B8FF+" .. tostring(v) .. "%|r" end,
-        function() return (Dropit.db and Dropit.db.ahProfitPercent) or 10 end,
-        function(v)
-            Dropit.db.ahProfitPercent = v
-            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
-        end
-    )
-    addRefresher(function() ahSlider:Refresh() end)
+    local styleCard = CreateCard(appearPage, -304, 134, "Overlay Style & Strength")
 
-    local styleLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    styleLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 286, -354)
+    local styleLabel = styleCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    styleLabel:SetPoint("TOPLEFT", styleCard, "TOPLEFT", 16, -38)
     styleLabel:SetText("Highlight style:")
 
     local styleButtons = {}
     for i, sDef in ipairs(STYLE_CHOICES) do
-        local sb = CreateChoiceButton(panel, 88, 21, sDef.label)
+        local sb = CreateChoiceButton(styleCard, 96, 24, sDef.label)
         if i == 1 then
-            sb:SetPoint("TOPLEFT", styleLabel, "BOTTOMLEFT", 0, -4)
+            sb:SetPoint("TOPLEFT", styleLabel, "BOTTOMLEFT", 0, -6)
         else
-            sb:SetPoint("LEFT", styleButtons[i - 1], "RIGHT", 4, 0)
+            sb:SetPoint("LEFT", styleButtons[i - 1], "RIGHT", 6, 0)
         end
         sb.styleId = sDef.id
         sb:SetScript("OnClick", function()
@@ -563,64 +855,8 @@ function SettingsPanel:Init()
         end
     end)
 
-    local minProfitLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    minProfitLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -394)
-    minProfitLabel:SetText("Min AH profit (skip tiny copper gains):")
-
-    local goldBox, silverBox, copperBox
-    local suppressMoneyBoxes = false
-    local function CommitMinProfitBoxes()
-        if suppressMoneyBoxes or not Dropit.db then return end
-        local g = tonumber(goldBox.editBox:GetText()) or 0
-        local s = tonumber(silverBox.editBox:GetText()) or 0
-        local c = tonumber(copperBox.editBox:GetText()) or 0
-        g = math.max(0, math.floor(g))
-        s = math.max(0, math.min(99, math.floor(s)))
-        c = math.max(0, math.min(99, math.floor(c)))
-        Dropit.db.ahMinProfitCopper = (g * 10000) + (s * 100) + c
-        if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
-        SettingsPanel:Refresh()
-    end
-
-    goldBox = CreateNumericBox(panel, 36, "|cFFFFD700g|r", CommitMinProfitBoxes)
-    goldBox:SetPoint("TOPLEFT", minProfitLabel, "BOTTOMLEFT", 0, -5)
-    silverBox = CreateNumericBox(panel, 32, "|cFFC7C7CFs|r", CommitMinProfitBoxes)
-    silverBox:SetPoint("LEFT", goldBox, "RIGHT", 6, 0)
-    copperBox = CreateNumericBox(panel, 32, "|cFFEDA55Fc|r", CommitMinProfitBoxes)
-    copperBox:SetPoint("LEFT", silverBox, "RIGHT", 6, 0)
-
-    local profitPresetButtons = {}
-    for i, pr in ipairs(MIN_PROFIT_PRESETS) do
-        local pb = CreateChoiceButton(panel, 38, 20, pr.label)
-        if i == 1 then
-            pb:SetPoint("LEFT", copperBox, "RIGHT", 14, 0)
-        else
-            pb:SetPoint("LEFT", profitPresetButtons[i - 1], "RIGHT", 4, 0)
-        end
-        pb.presetVal = pr.val
-        pb:SetScript("OnClick", function()
-            Dropit.db.ahMinProfitCopper = pr.val
-            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
-            SettingsPanel:Refresh()
-        end)
-        profitPresetButtons[i] = pb
-    end
-
-    addRefresher(function()
-        local total = (Dropit.db and Dropit.db.ahMinProfitCopper)
-        if total == nil then total = 20 end
-        suppressMoneyBoxes = true
-        goldBox.editBox:SetText(tostring(math.floor(total / 10000)))
-        silverBox.editBox:SetText(tostring(math.floor((total % 10000) / 100)))
-        copperBox.editBox:SetText(tostring(total % 100))
-        suppressMoneyBoxes = false
-        for _, pb in ipairs(profitPresetButtons) do
-            pb:SetSelected(total == pb.presetVal)
-        end
-    end)
-
     local opacitySlider = CreateSliderControl(
-        panel, 16, -438, 240, 10, 75, 5,
+        styleCard, 344, -38, 220, 10, 75, 5,
         "Tint opacity / strength:",
         function(v) return "|cFFFFD100" .. tostring(v) .. "%|r" end,
         function() return math.floor((((Dropit.db and Dropit.db.overlayOpacity) or 0.35) * 100) + 0.5) end,
@@ -637,20 +873,9 @@ function SettingsPanel:Init()
     )
     addRefresher(function() opacitySlider:Refresh() end)
 
-    local cbCut = CreateCheckbox(
-        panel, 286, -438,
-        "Deduct 5% AH cut in comparisons",
-        function() return Dropit.db and Dropit.db.includeAHCut ~= false end,
-        function(v)
-            Dropit.db.includeAHCut = v
-            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
-        end
-    )
-    addRefresher(function() cbCut:Refresh() end)
-
     local cbTags = CreateCheckbox(
-        panel, 286, -458,
-        "Show AH / V corner text tags",
+        styleCard, 12, -96,
+        "Show tiny \"AH\" / \"V\" corner text tags on bag & shop slots",
         function() return Dropit.db and Dropit.db.showCornerTags == true end,
         function(v)
             Dropit.db.showCornerTags = v
@@ -662,9 +887,16 @@ function SettingsPanel:Init()
     )
     addRefresher(function() cbTags:Refresh() end)
 
+    -- =================================================================
+    -- TAB 4: GENERAL & DATA
+    -- =================================================================
+    local generalPage = self.tabPages.GENERAL
+
+    local uiCard = CreateCard(generalPage, 0, 126, "Tooltips & Minimap")
+
     local cbTooltip = CreateCheckbox(
-        panel, 14, -478,
-        "Show Dropit price & quest info in tooltips",
+        uiCard, 12, -36,
+        "Show Dropit prices, recommendations & quest info in item tooltips",
         function() return Dropit.db and Dropit.db.showTooltipInfo ~= false end,
         function(v)
             Dropit.db.showTooltipInfo = v
@@ -673,8 +905,8 @@ function SettingsPanel:Init()
     addRefresher(function() cbTooltip:Refresh() end)
 
     local cbMinimap = CreateCheckbox(
-        panel, 286, -478,
-        "Show Minimap button",
+        uiCard, 12, -62,
+        "Show draggable Minimap button",
         function() return Dropit.db and Dropit.db.showMinimapButton ~= false end,
         function(v)
             Dropit.db.showMinimapButton = v
@@ -685,20 +917,9 @@ function SettingsPanel:Init()
     )
     addRefresher(function() cbMinimap:Refresh() end)
 
-    local cbPoorAH = CreateCheckbox(
-        panel, 14, -498,
-        "Include Poor (grey) items in AH pricing",
-        function() return Dropit.db and Dropit.db.includePoorInAH ~= false end,
-        function(v)
-            Dropit.db.includePoorInAH = v
-            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
-        end
-    )
-    addRefresher(function() cbPoorAH:Refresh() end)
-
     local cbMinimapOrbit = CreateCheckbox(
-        panel, 286, -498,
-        "Animate red orbit on Minimap button",
+        uiCard, 12, -88,
+        "Animate red orbit around Minimap button",
         function() return Dropit.db and Dropit.db.minimapOrbitAnimation ~= false end,
         function(v)
             Dropit.db.minimapOrbitAnimation = v
@@ -709,62 +930,28 @@ function SettingsPanel:Init()
     )
     addRefresher(function() cbMinimapOrbit:Refresh() end)
 
-    local expiredLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    expiredLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -524)
-    expiredLabel:SetText("Switch to Vendor after AH expires (non-stackable <= Uncommon):")
+    local dataCard = CreateCard(generalPage, -138, 136, "Item Locking & Stored Data")
 
-    local EXPIRED_PRESETS = {
-        { label = "Off", val = 0 },
-        { label = "1x",  val = 1 },
-        { label = "2x",  val = 2 },
-        { label = "3x",  val = 3 },
-        { label = "5x",  val = 5 },
-    }
-    local expiredButtons = {}
-    for i, ep in ipairs(EXPIRED_PRESETS) do
-        local eb = CreateChoiceButton(panel, 44, 20, ep.label)
-        if i == 1 then
-            eb:SetPoint("LEFT", expiredLabel, "RIGHT", 10, 0)
-        else
-            eb:SetPoint("LEFT", expiredButtons[i - 1], "RIGHT", 4, 0)
-        end
-        eb.presetVal = ep.val
-        eb:SetScript("OnClick", function()
-            Dropit.db.maxAHExpired = ep.val
-            if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
-            SettingsPanel:Refresh()
-        end)
-        expiredButtons[i] = eb
-    end
-    addRefresher(function()
-        local cur = (Dropit.db and Dropit.db.maxAHExpired)
-        if cur == nil then cur = 2 end
-        for _, eb in ipairs(expiredButtons) do
-            eb:SetSelected(cur == eb.presetVal)
-        end
-    end)
+    local lockHint = dataCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    lockHint:SetPoint("TOPLEFT", dataCard, "TOPLEFT", 16, -38)
+    lockHint:SetText("Hold |cFFFFD100Ctrl + Shift + Left-Click|r on any bag item to lock/unlock it (excluded from sell & drop hints).")
 
-    -- =================================================================
-    -- SECTION 3: LOCKS & ACTIONS
-    -- =================================================================
-    CreateSectionHeader(panel, 16, -552, "Item Locking (Ctrl + Shift + Left-Click) & Actions")
-
-    local clearLockBtn = CreateChoiceButton(panel, 150, 23, "")
-    clearLockBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -572)
+    local clearLockBtn = CreateChoiceButton(dataCard, 174, 24, "")
+    clearLockBtn:SetPoint("TOPLEFT", dataCard, "TOPLEFT", 16, -64)
     clearLockBtn:SetScript("OnClick", function()
         Dropit:ClearLockedItems()
         SettingsPanel:Refresh()
     end)
 
-    local clearIgnoreBtn = CreateChoiceButton(panel, 145, 23, "")
-    clearIgnoreBtn:SetPoint("LEFT", clearLockBtn, "RIGHT", 6, 0)
+    local clearIgnoreBtn = CreateChoiceButton(dataCard, 174, 24, "")
+    clearIgnoreBtn:SetPoint("LEFT", clearLockBtn, "RIGHT", 10, 0)
     clearIgnoreBtn:SetScript("OnClick", function()
         Dropit:ClearIgnoredItems()
         SettingsPanel:Refresh()
     end)
 
-    local clearExpiredBtn = CreateChoiceButton(panel, 145, 23, "")
-    clearExpiredBtn:SetPoint("LEFT", clearIgnoreBtn, "RIGHT", 6, 0)
+    local clearExpiredBtn = CreateChoiceButton(dataCard, 174, 24, "")
+    clearExpiredBtn:SetPoint("LEFT", clearIgnoreBtn, "RIGHT", 10, 0)
     clearExpiredBtn:SetScript("OnClick", function()
         if Dropit.MailTracker then
             Dropit.MailTracker:ClearAll()
@@ -772,16 +959,26 @@ function SettingsPanel:Init()
         SettingsPanel:Refresh()
     end)
 
-    local openWindowBtn = CreateChoiceButton(panel, 118, 23, "List (/dropit)")
-    openWindowBtn:SetPoint("LEFT", clearExpiredBtn, "RIGHT", 6, 0)
+    local openWindowBtn = CreateChoiceButton(dataCard, 210, 24, "Open Bag List Window (/dropit)")
+    openWindowBtn:SetPoint("TOPLEFT", clearLockBtn, "BOTTOMLEFT", 0, -10)
     openWindowBtn:SetScript("OnClick", function()
         if Dropit.UI then
             Dropit.UI:ToggleManual()
         end
     end)
 
-    local sourceStatus = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    sourceStatus:SetPoint("TOPLEFT", clearLockBtn, "BOTTOMLEFT", 0, -8)
+    local statusCard = CreateCard(generalPage, -286, 118, "Price Sources & Quick Commands")
+
+    local sourceStatus = statusCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sourceStatus:SetPoint("TOPLEFT", statusCard, "TOPLEFT", 16, -38)
+
+    local cmdLine1 = statusCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    cmdLine1:SetPoint("TOPLEFT", statusCard, "TOPLEFT", 16, -64)
+    cmdLine1:SetText("|cFFFFD100/dropit|r  Open list     |cFFFFD100/dropit sell|r  Toggle bag colors     |cFFFFD100/dropit ahquality|r  Min AH quality")
+
+    local cmdLine2 = statusCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    cmdLine2:SetPoint("TOPLEFT", statusCard, "TOPLEFT", 16, -86)
+    cmdLine2:SetText("|cFFFFD100/dropit settings|r  Open this panel     |cFFFFD100/dropit alert|r  Toggle low-bag alert     |cFFFFD100/dropit help|r  All commands")
 
     addRefresher(function()
         clearLockBtn.label:SetText(string.format("Unlock All (%d)", Dropit:GetLockedItemCount()))
@@ -795,7 +992,7 @@ function SettingsPanel:Init()
         local expCount = (Dropit.MailTracker and Dropit.MailTracker:GetTrackedCount()) or 0
         clearExpiredBtn.label:SetText(string.format("Clear Expired (%d)", expCount))
         if Dropit.Pricing then
-            sourceStatus:SetText("Active AH Source: |cFFFFD100" .. Dropit.Pricing:GetActivePriceSourcesSummary() .. "|r   |   Tip: |cFFFFFFFFCtrl + Shift + Left-Click|r any bag item to lock it.")
+            sourceStatus:SetText("Active AH Source: |cFFFFD100" .. Dropit.Pricing:GetActivePriceSourcesSummary() .. "|r")
         end
     end)
 
@@ -814,7 +1011,7 @@ function SettingsPanel:Init()
         InterfaceOptions_AddCategory(panel)
     end
 
-    self:Refresh()
+    self:SelectTab("DROP")
 end
 
 function SettingsPanel:Refresh()

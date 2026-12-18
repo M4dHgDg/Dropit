@@ -5,7 +5,7 @@ ns.Dropit = Dropit
 _G.Dropit = Dropit
 
 Dropit.ADDON_NAME = ADDON_NAME
-Dropit.VERSION = "1.4.0"
+Dropit.VERSION = "1.4.1"
 
 -- 12.0 / Forever 1.60.1 combat & instance secret-value guard
 Dropit.IsSecret = issecretvalue or function() return false end
@@ -17,7 +17,8 @@ Dropit.DEFAULTS = {
     ahProfitPercent = 10,            -- AH must beat Vendor by at least 10%
     ahMinProfitCopper = 20,          -- Minimum total stack profit over vendor in copper (default 20c)
     includeAHCut = true,             -- Account for 5% Auction House cut when comparing AH vs Vendor
-    includePoorInAH = true,          -- Include Poor (grey) items when checking AH prices
+    ahMinQualityMode = "COMMON_MATS",-- POOR, COMMON, COMMON_MATS (grey & white gear = Vendor; white mats/recipes = AH), UNCOMMON
+    includePoorInAH = false,         -- Legacy mirror (true only when ahMinQualityMode == "POOR")
     maxAHExpired = 2,                -- Auto-switch non-stackable <= Uncommon items to Vendor after N AH expirations (0 = Off)
     maxDropQuality = 2,              -- 0=Poor, 1=Common, 2=Uncommon, 3=Rare (default protects Rare/Epic)
     showTooltipInfo = true,          -- Add Vendor/AH & quest recommendation lines to item tooltips
@@ -28,6 +29,7 @@ Dropit.DEFAULTS = {
     ahColorId = "BLUE",              -- Configurable AH highlight color (default Blue)
     vendorColorId = "GREEN",         -- Configurable Vendor highlight color (default Green)
     highlightDropOnLowBags = true,   -- Highlight cheapest item(s) when free slots < threshold
+    lowBagLootAlert = true,          -- Show on-screen & chat alert when looting with low bag space
     dropHighlightCount = 1,          -- How many cheapest stacks to highlight in-bag (default 1)
     enableLootSwap = true,           -- Show Loot Swap comparison card when loot won't fit in bags
     dropCompletedQuestItems = true,  -- Suggest dropping leftover completed & abandoned grey quest items
@@ -40,12 +42,70 @@ Dropit.DEFAULTS = {
     minimapOrbitAnimation = true,    -- Show animated circular red orbit around the Minimap button
     minimapAngle = 225,              -- Saved angle around Minimap (degrees)
     minimapIcon = { hide = false, minimapPos = 225 }, -- LibDBIcon-1.0 saved state
-    configVersion = 2,               -- Internal migration version
+    configVersion = 3,               -- Internal migration version
     position = nil,                  -- Saved frame position { point, relativePoint, x, y }
     ignoredItems = {},               -- [itemID] = true (excluded from Drop Helper suggestions)
     learnedQuests = {},              -- [itemID] = { [questID] = { name, level, faction } }
     ahCache = {},                    -- [realmKey] = { [itemID] = { price = copper, time = timestamp } }
 }
+
+-- Selectable minimum item quality rules for Auction House recommendations
+Dropit.AH_QUALITY_MODES = {
+    {
+        id = "POOR",
+        label = "Poor+",
+        color = "FF9D9D9D",
+        desc = "Check AH prices for all tradeable items, including grey (Poor) junk.",
+    },
+    {
+        id = "COMMON",
+        label = "Common+",
+        color = "FFFFFFFF",
+        desc = "Grey items always go to Vendor. All white (Common) and higher items check AH.",
+    },
+    {
+        id = "COMMON_MATS",
+        label = "Common (Mats)",
+        color = "FFFFE082",
+        desc = "Grey & white gear/food go to Vendor. White Trade Goods, Recipes, Bags & Reagents still check AH.",
+    },
+    {
+        id = "UNCOMMON",
+        label = "Uncommon+",
+        color = "FF1EFF00",
+        desc = "All grey & white items always go to Vendor. Only Green (Uncommon) and higher check AH.",
+    },
+}
+
+Dropit.AH_QUALITY_MODE_MAP = {}
+for _, m in ipairs(Dropit.AH_QUALITY_MODES) do
+    Dropit.AH_QUALITY_MODE_MAP[m.id] = m
+end
+
+function Dropit:GetAHQualityMode()
+    local id = self.db and self.db.ahMinQualityMode
+    if id and self.AH_QUALITY_MODE_MAP[id] then
+        return id
+    end
+    if self.db and self.db.includePoorInAH == true then
+        return "POOR"
+    end
+    return "COMMON_MATS"
+end
+
+function Dropit:SetAHQualityMode(modeId)
+    if not self.db or not self.AH_QUALITY_MODE_MAP[modeId] then
+        return
+    end
+    self.db.ahMinQualityMode = modeId
+    self.db.includePoorInAH = (modeId == "POOR")
+    if self.Scanner then
+        self.Scanner:Refresh(true)
+    end
+    if self.SettingsPanel then
+        self.SettingsPanel:Refresh()
+    end
+end
 
 -- Selectable themes for highlighting the recommended item(s) to drop
 Dropit.DROP_THEMES = {
@@ -724,14 +784,20 @@ function Dropit:ToggleSellHelper(forceState)
 end
 
 function Dropit:InitDB()
-    local isPreV2 = type(DropitDB) == "table" and (not DropitDB.configVersion or DropitDB.configVersion < 2)
+    local oldVer = (type(DropitDB) == "table" and DropitDB.configVersion) or 0
+    local isPreV2 = type(DropitDB) == "table" and oldVer < 2
+    local isPreV3 = type(DropitDB) == "table" and oldVer < 3
     DropitDB = CopyDefaults(DropitDB, self.DEFAULTS)
     if isPreV2 then
         if DropitDB.overlayStyle == "BORDER" then
             DropitDB.overlayStyle = "BOTH"
         end
-        DropitDB.configVersion = 2
     end
+    if isPreV3 then
+        DropitDB.ahMinQualityMode = "COMMON_MATS"
+        DropitDB.includePoorInAH = false
+    end
+    DropitDB.configVersion = self.DEFAULTS.configVersion
     DropitCharDB = DropitCharDB or {}
     DropitCharDB.lockedItems = DropitCharDB.lockedItems or {}
     DropitCharDB.expiredAH = DropitCharDB.expiredAH or {}
@@ -808,6 +874,10 @@ function Dropit:RegisterSlashCommands()
             else
                 Dropit:Print("Usage: /dropit minprofit <copper or 2s50c> (current: " .. Dropit:FormatMoney(Dropit.db.ahMinProfitCopper or 20) .. ")")
             end
+        elseif cmd == "alert" then
+            Dropit.db.lowBagLootAlert = not (Dropit.db.lowBagLootAlert ~= false)
+            Dropit:Print("Low bag space loot alert: " .. (Dropit.db.lowBagLootAlert and "|cFF33E66BON|r" or "|cFFFF4444OFF|r"))
+            if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
         elseif cmd == "lootswap" then
             Dropit.db.enableLootSwap = not Dropit.db.enableLootSwap
             Dropit:Print("Loot Swap card (when bags are full): " .. (Dropit.db.enableLootSwap and "|cFF33E66BON|r" or "|cFFFF4444OFF|r"))
@@ -821,6 +891,28 @@ function Dropit:RegisterSlashCommands()
             Dropit.db.includeAHCut = not Dropit.db.includeAHCut
             Dropit:Print("Include 5% AH cut: " .. (Dropit.db.includeAHCut and "|cFF33E66BON|r" or "|cFFFF4444OFF|r"))
             if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+        elseif cmd == "ahquality" or cmd == "ahmin" then
+            local alias = {
+                poor = "POOR",
+                grey = "POOR",
+                gray = "POOR",
+                common = "COMMON",
+                white = "COMMON",
+                mats = "COMMON_MATS",
+                common_mats = "COMMON_MATS",
+                uncommon = "UNCOMMON",
+                green = "UNCOMMON",
+            }
+            local chosen = alias[string.lower(arg or "")]
+            if chosen then
+                Dropit:SetAHQualityMode(chosen)
+                local def = Dropit.AH_QUALITY_MODE_MAP[chosen]
+                Dropit:Print("Min AH quality set to: |c" .. def.color .. def.label .. "|r - " .. def.desc)
+            else
+                local cur = Dropit:GetAHQualityMode()
+                local def = Dropit.AH_QUALITY_MODE_MAP[cur]
+                Dropit:Print("Usage: /dropit ahquality <poor|common|mats|uncommon> (current: " .. (def and def.label or cur) .. ")")
+            end
         elseif cmd == "alpha" or cmd == "opacity" then
             local pct = tonumber(arg)
             if pct and pct >= 10 and pct <= 75 then
@@ -881,8 +973,10 @@ function Dropit:RegisterSlashCommands()
             Dropit:Print("  |cFFFFD100/dropit theme|r - Cycle drop highlight theme")
             Dropit:Print("  |cFFFFD100/dropit count <1-5>|r - Number of cheapest items to highlight (default: 1)")
             Dropit:Print("  |cFFFFD100/dropit ah <%>|r - Min AH advantage over vendor % (default: 10)")
+            Dropit:Print("  |cFFFFD100/dropit ahquality <poor|common|mats|uncommon>|r - Min item quality for AH recommendations (default: mats)")
             Dropit:Print("  |cFFFFD100/dropit minprofit <val>|r - Min AH profit in copper or g/s/c (e.g. 20, 2s50c; default: 20c)")
             Dropit:Print("  |cFFFFD100/dropit contextorbit|r - Toggle animated orbit in Shop (Vendor) & AH (AH)")
+            Dropit:Print("  |cFFFFD100/dropit alert|r - Toggle low bag space alert when looting")
             Dropit:Print("  |cFFFFD100/dropit lootswap|r - Toggle Loot Swap card when bags are full")
             Dropit:Print("  |cFFFFD100/dropit ahcut|r - Toggle 5% AH fee deduction")
             Dropit:Print("  |cFFFFD100/dropit alpha <10-75>|r - Set tint opacity % (default: 35)")

@@ -1494,6 +1494,130 @@ function BagOverlay:RegisterBaganatorWidget()
     )
 end
 
+local function IsBankOwner(owner)
+    local cur = owner
+    for _ = 1, 8 do
+        if not cur then
+            break
+        end
+        if (BankFrame and cur == BankFrame)
+            or (ReagentBankFrame and cur == ReagentBankFrame)
+            or (AccountBankPanel and cur == AccountBankPanel)
+        then
+            return true
+        end
+        if cur.GetName then
+            local ok, name = pcall(cur.GetName, cur)
+            if ok and type(name) == "string" and string.lower(name):find("bank", 1, true) then
+                return true
+            end
+        end
+        cur = cur.GetParent and cur:GetParent() or nil
+    end
+    return false
+end
+
+local function ResolveBankEntry(owner, tooltip, data)
+    if not owner then
+        return nil
+    end
+
+    -- 1. Modern 12.0 BankPanel / Character & Warband Bank tab buttons
+    if owner.GetBankTabID and owner.GetContainerSlotID and Dropit.Scanner then
+        local bag = owner:GetBankTabID()
+        local slot = owner:GetContainerSlotID()
+        if bag ~= nil and slot ~= nil then
+            local scanned = Dropit.Scanner:ScanSlot(bag, slot, false)
+            if scanned then
+                return scanned
+            end
+        end
+    end
+
+    -- 2. Bank bags (6..12) or BANK_CONTAINER (-1) / ReagentBank (-3) via GetBagID + GetID
+    if owner.GetBagID and owner.GetID and Dropit.Scanner then
+        local bag = owner:GetBagID()
+        local slot = owner:GetID()
+        if bag ~= nil and slot ~= nil and not Dropit:IsPlayerBagIndex(bag) then
+            local scanned = Dropit.Scanner:ScanSlot(bag, slot, false)
+            if scanned then
+                return scanned
+            end
+        end
+    end
+
+    -- 3. Classic/Forever BankFrameItem1..28 main bank buttons
+    if not owner.isBag and owner.GetID and Dropit.Scanner then
+        local isClassicBankItem = (BankFrame and owner.GetParent and owner:GetParent() == BankFrame)
+        if not isClassicBankItem and owner.GetName then
+            local ok, name = pcall(owner.GetName, owner)
+            if ok and type(name) == "string" and name:match("^BankFrameItem%d+$") then
+                isClassicBankItem = true
+            end
+        end
+        if isClassicBankItem then
+            local slot = owner:GetID()
+            if slot and slot > 0 then
+                local bankBag = BANK_CONTAINER or (Enum and Enum.BagIndex and Enum.BagIndex.Bank) or -1
+                local scanned = Dropit.Scanner:ScanSlot(bankBag, slot, false)
+                if scanned then
+                    return scanned
+                end
+            end
+        end
+    end
+
+    -- 4. Fallback for any other Bank UI frame (combined/addon bank): evaluate from tooltip item data
+    if IsBankOwner(owner) and data and data.id and not Dropit.IsSecret(data.id) then
+        local itemID = data.id
+        local itemLink = nil
+        if tooltip and tooltip.GetItem then
+            local _, link = tooltip:GetItem()
+            if link and not Dropit.IsSecret(link) then
+                itemLink = link
+            end
+        end
+        local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+        if getInfo then
+            local itemName, linkFromInfo, quality, _, _, _, _, maxStack, equipLoc, _, sellPrice, classID, subclassID, bindType =
+                getInfo(itemLink or itemID)
+            itemLink = itemLink or linkFromInfo
+            if itemName then
+                local count = (owner.count and tonumber(owner.count)) or 1
+                if count < 1 then count = 1 end
+                local questClassID = (Enum and Enum.ItemClass and Enum.ItemClass.Questitem) or 12
+                local entry = {
+                    bag = -1,
+                    slot = 0,
+                    isGeneralBag = false,
+                    itemID = itemID,
+                    itemLink = itemLink,
+                    name = itemName,
+                    quality = quality or 1,
+                    maxStack = maxStack or 1,
+                    equipLoc = equipLoc,
+                    stackCount = count,
+                    vendorUnit = sellPrice or 0,
+                    isBound = (bindType == 1),
+                    isUserLocked = Dropit:IsItemLocked(itemID),
+                    isQuestItem = (classID == questClassID),
+                    classID = classID,
+                    subclassID = subclassID,
+                }
+                if Dropit.QuestIntel then
+                    entry.questIntel = Dropit.QuestIntel:EvaluateItem(itemID, itemName, classID == questClassID, nil)
+                end
+                if Dropit.Pricing then
+                    entry.pricing = Dropit.Pricing:ClassifyItem(entry)
+                end
+                return entry
+            end
+        end
+    end
+
+    return nil
+end
+
 function BagOverlay:HookTooltips()
     if tooltipHooked then
         return
@@ -1538,6 +1662,10 @@ function BagOverlay:HookTooltips()
                     entry = FindScanEntryByItem(aData.itemID, aData.itemLink)
                 end
             end
+        end
+
+        if not entry and owner then
+            entry = ResolveBankEntry(owner, tooltip, data)
         end
 
         if not entry then

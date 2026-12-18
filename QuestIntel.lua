@@ -134,6 +134,7 @@ function QuestIntel:RefreshQuestLog()
                 name = title or ("Quest #" .. tostring(questID)),
                 level = level or 0,
                 isComplete = isComplete == true,
+                objectiveTexts = {},
             }
             activeByQuestID[questID] = qRecord
 
@@ -150,25 +151,30 @@ function QuestIntel:RefreshQuestLog()
                 end
             end
 
-            -- Quest item objectives
+            -- Quest objectives (both classic "item" collect objectives AND custom Forever delivery text objectives!)
             local objectives = C_QuestLog and C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(questID)
             for _, obj in ipairs(objectives or {}) do
-                if obj and obj.type == "item" then
-                    local oid = obj.itemID
-                    if type(oid) == "number" and not Dropit.IsSecret(oid) and oid > 0 then
-                        activeByItemID[oid] = activeByItemID[oid] or {}
-                        activeByItemID[oid][questID] = qRecord
-                        AddLearnedQuest(oid, questID, qRecord.name, qRecord.level)
-                    elseif type(obj.text) == "string" and not Dropit.IsSecret(obj.text) then
-                        local extracted
-                        for _, pat in ipairs(OBJECTIVE_PATTERNS) do
-                            extracted = extracted or obj.text:match(pat)
-                        end
-                        extracted = extracted and extracted:match("^%s*(.-)%s*$")
-                        if extracted and extracted ~= "" then
-                            local key = string.lower(extracted)
-                            activeByItemName[key] = activeByItemName[key] or {}
-                            activeByItemName[key][questID] = qRecord
+                if obj then
+                    if type(obj.text) == "string" and not Dropit.IsSecret(obj.text) and obj.text ~= "" then
+                        qRecord.objectiveTexts[#qRecord.objectiveTexts + 1] = string.lower(obj.text)
+                    end
+                    if obj.type == "item" then
+                        local oid = obj.itemID
+                        if type(oid) == "number" and not Dropit.IsSecret(oid) and oid > 0 then
+                            activeByItemID[oid] = activeByItemID[oid] or {}
+                            activeByItemID[oid][questID] = qRecord
+                            AddLearnedQuest(oid, questID, qRecord.name, qRecord.level)
+                        elseif type(obj.text) == "string" and not Dropit.IsSecret(obj.text) then
+                            local extracted
+                            for _, pat in ipairs(OBJECTIVE_PATTERNS) do
+                                extracted = extracted or obj.text:match(pat)
+                            end
+                            extracted = extracted and extracted:match("^%s*(.-)%s*$")
+                            if extracted and extracted ~= "" then
+                                local key = string.lower(extracted)
+                                activeByItemName[key] = activeByItemName[key] or {}
+                                activeByItemName[key][questID] = qRecord
+                            end
                         end
                     end
                 end
@@ -359,6 +365,21 @@ function QuestIntel:EvaluateItem(itemID, itemName, isBagQuestItem, bagQuestID)
             for qid, rec in pairs(activeByItemName[lowerName]) do
                 questSet[qid] = true
                 AddLearnedQuest(itemID, qid, rec.name, rec.level)
+            end
+        end
+        -- Delivery / turn-in objective text matching (catches custom WoW Forever quests like
+        -- "Bring Tazzik's Sweaty Shirt to Friz Frazzlespark in Powderfuse Port.")
+        if isBagQuestItem and #lowerName >= 4 then
+            for qid, rec in pairs(activeByQuestID) do
+                if not questSet[qid] and rec.objectiveTexts then
+                    for _, objText in ipairs(rec.objectiveTexts) do
+                        if objText:find(lowerName, 1, true) then
+                            questSet[qid] = true
+                            AddLearnedQuest(itemID, qid, rec.name, rec.level)
+                            break
+                        end
+                    end
+                end
             end
         end
     end

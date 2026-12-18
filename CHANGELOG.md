@@ -2,6 +2,22 @@
 
 All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
 
+## [1.4.1] - 2026-12-18
+### Added
+- **Minimum Auction House Quality Selector (`Settings` → `Sell & AH` & `/dropit ahquality`):** Choose which item rarities Dropit evaluates for AH recommendations:
+  - `Poor+` — Check AH for all tradeable items, including grey junk.
+  - `Common+` — Grey items always go to Vendor; all white and higher items check AH.
+  - `Common (Mats)` *(new default)* — Grey items and white gear/consumables go straight to Vendor; white Trade Goods, Recipes, Bags & Reagents still check AH.
+  - `Uncommon+` — All grey and white items go straight to Vendor; only Green+ check AH.
+- **Redesigned Structured Settings UI (`Settings.lua`):** Rebuilt the Settings panel into 4 clean, spacious tabs (**Drop & Loot**, **Sell & AH**, **Appearance**, **General & Data**) with card-based sections, clear descriptions, and zero cramped rows.
+- **Low Bag Space Loot Alert:** Displays a clear on-screen (`UIErrorsFrame`) and chat alert when looting with fewer general free bag slots than your threshold (e.g., `Low bag space! Only 3 free slots remaining.`), with anti-spam protection, a Settings toggle (`Alert on low bag space while looting`), and `/dropit alert`.
+- **Bank Item Tooltips:** Dropit now displays full Vendor/AH recommendations, stack values, AH expiration counts, and **Quest Intelligence** (completed, active, or abandoned grey quest status) when hovering items inside your **Bank** (main bank slots, bank bags, modern bank tabs, and addon bank UIs).
+
+### Fixed
+- **Custom Forever Delivery Quest Matching (`QuestIntel.lua`):** Quest items referenced inside text/delivery objectives (such as *"Bring Tazzik's Sweaty Shirt to Friz Frazzlespark in Powderfuse Port."* for *[40] Consolation Prize*) are now automatically linked to their active quest in your Quest Log and remembered via `learnedQuests`, even when not present in QuestieDB.
+
+---
+
 ## [1.4.0] - 2026-12-16
 ### Added
 - **AH Expired Auction Tracking (`MailTracker.lua`):**

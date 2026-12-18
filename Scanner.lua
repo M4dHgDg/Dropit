@@ -9,6 +9,9 @@ local KEY_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Key) or 13
 
 local pendingRefresh = false
 local hasUncachedItems = false
+local lastLootAlertTime = -999
+local lastLootAlertFree = nil
+local LOOT_ALERT_COOLDOWN = 4.0
 
 local function GetMaxPlayerBagIndex()
     -- Scan Backpack (0), main bags (1..4), and Reagent Bag (5).
@@ -554,6 +557,43 @@ function Scanner:Refresh(immediate)
     C_Timer.After(0.08, doRefresh)
 end
 
+function Scanner:CheckLowBagLootAlert()
+    if not (Dropit.db and Dropit.db.lowBagLootAlert ~= false) then
+        return false
+    end
+
+    local scan = self:ScanAllBags()
+    local threshold = (Dropit.db and Dropit.db.freeSlotThreshold) or 5
+    local free = (scan and scan.freeGeneralSlots) or 0
+    if free >= threshold then
+        lastLootAlertFree = nil
+        return false
+    end
+
+    local now = (GetTime and GetTime()) or (time and time()) or 0
+    if lastLootAlertFree ~= nil and free >= lastLootAlertFree and (now - lastLootAlertTime) < LOOT_ALERT_COOLDOWN then
+        return false
+    end
+
+    lastLootAlertTime = now
+    lastLootAlertFree = free
+
+    local msg
+    if free <= 0 then
+        msg = "Low bag space! Your bags are FULL (0 free slots remaining)."
+    elseif free == 1 then
+        msg = "Low bag space! Only 1 free slot remaining."
+    else
+        msg = string.format("Low bag space! Only %d free slots remaining.", free)
+    end
+
+    if UIErrorsFrame and UIErrorsFrame.AddMessage then
+        UIErrorsFrame:AddMessage(msg, 1.0, 0.28, 0.22, 1.0)
+    end
+    Dropit:Print("|cFFFF5544" .. msg .. "|r")
+    return true
+end
+
 function Scanner:Init()
     if not CreateFrame then
         return
@@ -575,6 +615,7 @@ function Scanner:Init()
         "MERCHANT_UPDATE",
         "AUCTION_HOUSE_SHOW",
         "AUCTION_HOUSE_CLOSED",
+        "LOOT_OPENED",
         "ADDON_LOADED",
     }
     for _, ev in ipairs(events) do
@@ -626,6 +667,14 @@ function Scanner:Init()
         elseif event == "AUCTION_HOUSE_CLOSED" then
             Dropit.state.auctionHouseOpen = false
             Scanner:Refresh(true)
+        elseif event == "LOOT_OPENED" then
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0.15, function()
+                    Scanner:CheckLowBagLootAlert()
+                end)
+            else
+                Scanner:CheckLowBagLootAlert()
+            end
         else
             Scanner:Refresh(false)
         end
