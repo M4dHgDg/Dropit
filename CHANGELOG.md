@@ -2,6 +2,25 @@
 
 All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
 
+## [1.4.3] - 2026-12-18
+### Added
+- **Item Rarity Indicator Styles (`Settings` → `Appearance`):** Added 4 selectable ways to preserve item rarity visibility while AH / Vendor highlighting is active, with live Green / Epic AH previews inside Settings:
+  - **Top Fade** *(new default)* — Smoothly fades the AH / Vendor color from 100% along the top edge down both sides (50% at midpoint → 0% at bottom), while the inside gently fades upward from a boosted **50%** rarity veil at the bottom to clear at the top so item rarity reads effortlessly in AH / Vendor views.
+  - **Outer Rarity** — Keeps the item's native rarity color on the outer frame (`Uncommon+`) while showing AH / Vendor as the inner tint and orbit.
+  - **Tag Only (AH/V)** — Leaves the entire item icon and original Blizzard rarity border untouched, showing only a crisp `AH` or `V` badge in the top-left corner.
+  - **Off** — Classic full-frame solid AH / Vendor border & tint.
+- **New Sell Color Choices:** Added **Yellow** and **Dark Orange** swatches to the AH & Vendor color pickers.
+
+### Changed
+- **Refreshed Default Visuals (No Rarity Color Clash):** Updated default AH color to **Cyan** and Vendor color to **Yellow**, default highlight style to **Tint + Border** at **15% base opacity** (automatically boosting the **Top Fade** bottom rarity veil to **50%** in AH / Vendor views), and default rarity indicator to **Top Fade** so sell recommendations never clash with Uncommon (Green) or Rare (Blue) item borders.
+
+### Fixed
+- **White Consumables on AH (`COMMON_MATS`):** Common (white) Alchemy potions, elixirs, flasks, and buff food (like *Elixir of the Mongoose* or *Flask of the Titans*) now check AH prices under the default `Common (Mats)` mode — profitable ones highlight as **AH**, while cheap/unprofitable consumables stay unflagged (never sent to Vendor).
+- **Tradeable Turn-in / Repeatable Quest Items (e.g., Darkmoon Faire *Vibrant Plume*):** Unbound quest-flagged items that are NOT actively needed in your Quest Log are now properly evaluated and highlighted for **AH** (if profitable) or **Vendor** (if not), instead of being skipped as unsellable quest items. Soulbound and active quest items remain 100% protected.
+- **Consistent Merchant / Buyback & Mini-Settings Sync:** Merchant Buy-Flip and Buyback slots now pass item quality so they match your chosen rarity indicator style, and toggling options in the compact `/dropit` Settings tab stays fully synced with the main Blizzard Settings panel and Auctionator Selling tab.
+
+---
+
 ## [1.4.2] - 2026-12-18
 ### Added
 - **Skip Consumables for Vendor (`skipVendorConsumables`):** Potions, food, drinks, elixirs, flasks, and scrolls (`Consumable` class) are no longer flagged as Vendor items in bags, Shops, or Auctionator Selling (toggleable under **Settings → Sell & AH**).

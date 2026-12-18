@@ -13,6 +13,7 @@ local ITEM_ENHANCEMENT_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.It
 local RECIPE_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Recipe) or 9
 local QUEST_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Questitem) or 12
 local KEY_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Key) or 13
+local MISC_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Miscellaneous) or 15
 
 -- Returns true if an item is a Consumable (potions, food, drink, elixirs, flasks, scrolls, etc.)
 function Pricing:IsConsumableItem(item)
@@ -39,7 +40,8 @@ local function ApplyConsumableVendorFilter(result, item)
     return result
 end
 
--- Returns true if a Common (white) item is a crafting material, recipe, reagent, bag, or enhancement
+-- Returns true if a Common (white) item is a crafting material, recipe, reagent, bag, enhancement,
+-- or tradeable turn-in / repeatable quest item (e.g., Darkmoon Faire Vibrant Plume, Stranglethorn Pages)
 function Pricing:IsCommonAHMaterial(item)
     if not item then
         return false
@@ -52,11 +54,25 @@ function Pricing:IsCommonAHMaterial(item)
             classID = cid
         end
     end
-    return classID == TRADEGOODS_CLASS_ID
+    if classID == TRADEGOODS_CLASS_ID
+        or classID == CONSUMABLE_CLASS_ID
         or classID == RECIPE_CLASS_ID
         or classID == REAGENT_CLASS_ID
         or classID == CONTAINER_CLASS_ID
         or classID == ITEM_ENHANCEMENT_CLASS_ID
+    then
+        return true
+    end
+    -- Tradeable quest/reputation turn-in items (Darkmoon Faire plumes/tails/eyes, pages, etc.)
+    if (not item.isBound) and (
+        item.isQuestItem
+        or classID == QUEST_CLASS_ID
+        or item.questIntel ~= nil
+        or (classID == MISC_CLASS_ID and (not item.vendorUnit or item.vendorUnit <= 0))
+    ) then
+        return true
+    end
+    return false
 end
 
 -- Checks whether an item's quality meets the user's configured Min AH Quality policy
@@ -227,15 +243,20 @@ function Pricing:ClassifyItem(item)
         stackCount = 1
     end
 
-    -- Hard-excluded unsellable / special items (Soul Shard, Hearthstone, Quest items, Keys, Profession Tools, First Aid)
+    -- Quest items are protected when Soulbound OR actively needed by a quest in your Quest Log.
+    -- Tradeable non-active quest/turn-in items (e.g., Darkmoon Faire Vibrant Plume) ARE evaluated for AH / Vendor!
+    local isQuestFlagged = (item.isQuestItem == true) or (item.classID == QUEST_CLASS_ID)
+    local isActiveQuest = item.questIntel and (item.questIntel.state == "ACTIVE" or item.questIntel.state == "ACTIVE_GREY")
+    local isProtectedQuest = isQuestFlagged and (item.isBound or isActiveQuest)
+
+    -- Hard-excluded unsellable / special items (Soul Shard, Hearthstone, protected Quest items, Keys, Profession Tools, First Aid)
     if Dropit.UNSELLABLE_ITEMS[itemID]
-        or item.isQuestItem
-        or item.classID == QUEST_CLASS_ID
+        or isProtectedQuest
         or item.classID == KEY_CLASS_ID
         or Dropit:IsProfessionTool(itemID, item.classID, item.subclassID, item.equipLoc, item.name)
         or Dropit:IsFirstAidItem(itemID, item.classID, item.subclassID, item.name, quality)
     then
-        if item.isQuestItem or item.classID == QUEST_CLASS_ID then
+        if isProtectedQuest then
             result.reason = "Quest Item"
         elseif itemID == 6265 then
             result.reason = "Soul Shard"

@@ -168,7 +168,7 @@ end
 
 local function CreateColorSwatch(parent, colorDef, onClick)
     local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    btn:SetSize(24, 22)
+    btn:SetSize(20, 20)
     btn:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
         edgeFile = "Interface\\Buttons\\WHITE8x8",
@@ -803,15 +803,15 @@ function SettingsPanel:Init()
             Dropit:SetAHColor(id)
         end)
         if i == 1 then
-            sw:SetPoint("LEFT", ahColorLabel, "RIGHT", 10, 0)
+            sw:SetPoint("LEFT", ahColorLabel, "RIGHT", 8, 0)
         else
-            sw:SetPoint("LEFT", ahSwatches[i - 1], "RIGHT", 5, 0)
+            sw:SetPoint("LEFT", ahSwatches[i - 1], "RIGHT", 3, 0)
         end
         ahSwatches[i] = sw
     end
 
     local vendorColorLabel = colorCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    vendorColorLabel:SetPoint("TOPLEFT", colorCard, "TOPLEFT", 286, -98)
+    vendorColorLabel:SetPoint("TOPLEFT", colorCard, "TOPLEFT", 282, -98)
     vendorColorLabel:SetText("Vendor Color:")
 
     local vendorSwatches = {}
@@ -820,21 +820,21 @@ function SettingsPanel:Init()
             Dropit:SetVendorColor(id)
         end)
         if i == 1 then
-            sw:SetPoint("LEFT", vendorColorLabel, "RIGHT", 10, 0)
+            sw:SetPoint("LEFT", vendorColorLabel, "RIGHT", 8, 0)
         else
-            sw:SetPoint("LEFT", vendorSwatches[i - 1], "RIGHT", 5, 0)
+            sw:SetPoint("LEFT", vendorSwatches[i - 1], "RIGHT", 3, 0)
         end
         vendorSwatches[i] = sw
     end
 
     addRefresher(function()
-        local ahId = (Dropit.db and Dropit.db.ahColorId) or "BLUE"
-        local vId = (Dropit.db and Dropit.db.vendorColorId) or "GREEN"
+        local ahId = (Dropit.db and Dropit.db.ahColorId) or "CYAN"
+        local vId = (Dropit.db and Dropit.db.vendorColorId) or "YELLOW"
         for _, sw in ipairs(ahSwatches) do sw:SetSelected(sw.colorId == ahId) end
         for _, sw in ipairs(vendorSwatches) do sw:SetSelected(sw.colorId == vId) end
     end)
 
-    local styleCard = CreateCard(appearPage, -304, 134, "Overlay Style & Strength")
+    local styleCard = CreateCard(appearPage, -304, 212, "Overlay Style, Strength & Rarity Indicator")
 
     local styleLabel = styleCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     styleLabel:SetPoint("TOPLEFT", styleCard, "TOPLEFT", 16, -38)
@@ -853,6 +853,7 @@ function SettingsPanel:Init()
             Dropit.db.overlayStyle = sDef.id
             if Dropit.BagOverlay then
                 Dropit.BagOverlay:UpdateAllBags()
+                Dropit.BagOverlay:UpdateAuctionatorSelling()
                 Dropit.BagOverlay:UpdateMerchantFrame()
             end
             SettingsPanel:Refresh()
@@ -870,33 +871,121 @@ function SettingsPanel:Init()
         styleCard, 344, -38, 220, 10, 75, 5,
         "Tint opacity / strength:",
         function(v) return "|cFFFFD100" .. tostring(v) .. "%|r" end,
-        function() return math.floor((((Dropit.db and Dropit.db.overlayOpacity) or 0.35) * 100) + 0.5) end,
+        function() return math.floor((((Dropit.db and Dropit.db.overlayOpacity) or 0.15) * 100) + 0.5) end,
         function(v)
             Dropit.db.overlayOpacity = v / 100
             if Dropit.BagOverlay then
                 Dropit.BagOverlay:UpdateAllBags()
+                Dropit.BagOverlay:UpdateAuctionatorSelling()
                 Dropit.BagOverlay:UpdateMerchantFrame()
             end
             if previewOverlay and Dropit.BagOverlay then
                 Dropit.BagOverlay:ApplyDropThemeToOverlay(previewOverlay, Dropit:GetDropTheme(), 1.0)
             end
+            SettingsPanel:Refresh()
         end
     )
     addRefresher(function() opacitySlider:Refresh() end)
 
     local cbTags = CreateCheckbox(
-        styleCard, 12, -96,
+        styleCard, 12, -92,
         "Show tiny \"AH\" / \"V\" corner text tags on bag & shop slots",
         function() return Dropit.db and Dropit.db.showCornerTags == true end,
         function(v)
             Dropit.db.showCornerTags = v
             if Dropit.BagOverlay then
                 Dropit.BagOverlay:UpdateAllBags()
+                Dropit.BagOverlay:UpdateAuctionatorSelling()
                 Dropit.BagOverlay:UpdateMerchantFrame()
             end
+            SettingsPanel:Refresh()
         end
     )
     addRefresher(function() cbTags:Refresh() end)
+
+    -- Rarity indicator while AH / Vendor highlight is ON
+    local rarityLabel = styleCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rarityLabel:SetPoint("TOPLEFT", styleCard, "TOPLEFT", 16, -124)
+    rarityLabel:SetText("Item rarity indicator (when AH / Vendor highlight is active):")
+
+    local rarityWidths = { OFF = 48, OUTER_BORDER = 96, TOP_FADE = 82, CORNER_TAG = 118 }
+    local rarityButtons = {}
+    for i, rDef in ipairs(Dropit.RARITY_INDICATOR_STYLES) do
+        local rb = CreateChoiceButton(styleCard, rarityWidths[rDef.id] or 96, 24, rDef.label)
+        if i == 1 then
+            rb:SetPoint("TOPLEFT", rarityLabel, "BOTTOMLEFT", 0, -6)
+        else
+            rb:SetPoint("LEFT", rarityButtons[i - 1], "RIGHT", 6, 0)
+        end
+        rb.rarityStyleId = rDef.id
+        rb:SetScript("OnClick", function()
+            Dropit:SetRarityIndicatorStyle(rDef.id)
+        end)
+        rarityButtons[i] = rb
+    end
+
+    local rarityDesc = styleCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    rarityDesc:SetPoint("TOPLEFT", rarityButtons[1], "BOTTOMLEFT", 0, -7)
+    rarityDesc:SetWidth(392)
+    rarityDesc:SetJustifyH("LEFT")
+
+    local rarityPreviewBox = CreateFrame("Frame", nil, styleCard, "BackdropTemplate")
+    rarityPreviewBox:SetSize(136, 70)
+    rarityPreviewBox:SetPoint("TOPRIGHT", styleCard, "TOPRIGHT", -16, -126)
+    rarityPreviewBox:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8x8",
+        edgeFile = "Interface\\Buttons\\WHITE8x8",
+        edgeSize = 1,
+    })
+    rarityPreviewBox:SetBackdropColor(0.05, 0.05, 0.08, 0.95)
+    rarityPreviewBox:SetBackdropBorderColor(0.28, 0.28, 0.34, 0.95)
+
+    local rarityPreviewCap = rarityPreviewBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    rarityPreviewCap:SetPoint("TOP", rarityPreviewBox, "TOP", 0, -5)
+    rarityPreviewCap:SetText("AH Preview (Green / Epic)")
+
+    local function createSellPreviewSlot(parent, xOffset, iconId, qr, qg, qb)
+        local slot = CreateFrame("Frame", nil, parent)
+        slot:SetSize(38, 38)
+        slot:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", xOffset, 8)
+        local tex = slot:CreateTexture(nil, "BACKGROUND")
+        tex:SetAllPoints(slot)
+        tex:SetTexture(iconId)
+        if tex.SetTexCoord then
+            tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        end
+        -- Simulated Blizzard native rarity border underneath Dropit's overlay
+        local baseBorder = slot:CreateTexture(nil, "BORDER")
+        baseBorder:SetTexture("Interface\\Common\\WhiteIconFrame")
+        baseBorder:SetAllPoints(slot)
+        baseBorder:SetVertexColor(qr, qg, qb, 1.0)
+        return slot
+    end
+
+    local greenPreviewSlot = createSellPreviewSlot(rarityPreviewBox, 20, 135327, 0.12, 1.00, 0.00)
+    local epicPreviewSlot = createSellPreviewSlot(rarityPreviewBox, 78, 132758, 0.72, 0.28, 1.00)
+    local greenPreviewOverlay, epicPreviewOverlay = nil, nil
+
+    addRefresher(function()
+        local cur = Dropit:GetRarityIndicatorStyle()
+        for _, rb in ipairs(rarityButtons) do
+            rb:SetSelected(cur == rb.rarityStyleId)
+        end
+        local def = Dropit.RARITY_INDICATOR_MAP[cur]
+        if def then
+            rarityDesc:SetText("|cFFC8D2E0" .. def.desc .. "|r")
+        end
+        if Dropit.BagOverlay and Dropit.BagOverlay.CreatePreviewOverlay and Dropit.BagOverlay.ApplySellPreviewToOverlay then
+            if not greenPreviewOverlay then
+                greenPreviewOverlay = Dropit.BagOverlay:CreatePreviewOverlay(greenPreviewSlot)
+            end
+            if not epicPreviewOverlay then
+                epicPreviewOverlay = Dropit.BagOverlay:CreatePreviewOverlay(epicPreviewSlot)
+            end
+            Dropit.BagOverlay:ApplySellPreviewToOverlay(greenPreviewOverlay, 2, "AH")
+            Dropit.BagOverlay:ApplySellPreviewToOverlay(epicPreviewOverlay, 4, "AH")
+        end
+    end)
 
     -- =================================================================
     -- TAB 4: GENERAL & DATA

@@ -763,6 +763,7 @@ function UI:BuildSettingsTab(parent)
         function(v)
             Dropit.db.dropHighlightCount = v
             if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+            if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
         end,
         function(v) return tostring(v) end,
         1, 5, 1
@@ -775,6 +776,7 @@ function UI:BuildSettingsTab(parent)
         function(v)
             Dropit.db.ahProfitPercent = v
             if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+            if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
         end,
         function(v) return "+" .. tostring(v) .. "%" end,
         0, 200, 5
@@ -787,20 +789,24 @@ function UI:BuildSettingsTab(parent)
         function(v)
             Dropit.db.highlightDropOnLowBags = v
             if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+            if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
         end
     )
 
     self.settingWidgets[#self.settingWidgets + 1] = CreateCheckRow(
         panel, 110,
-        "Auto AH / Vendor highlight in shops",
+        "Auto AH / Vendor highlight in shops & AH",
         function() return Dropit.db and Dropit.db.autoSellHelperAtMerchant ~= false end,
         function(v)
             Dropit.db.autoSellHelperAtMerchant = v
+            Dropit.db.autoSellHelperAtAH = v
             if Dropit.BagOverlay then
                 Dropit.BagOverlay:UpdateAllBags()
+                Dropit.BagOverlay:UpdateAuctionatorSelling()
                 Dropit.BagOverlay:UpdateToggleButtons()
                 Dropit.BagOverlay:UpdateMerchantFrame()
             end
+            if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
         end
     )
 
@@ -812,8 +818,10 @@ function UI:BuildSettingsTab(parent)
             Dropit.db.showCornerTags = v
             if Dropit.BagOverlay then
                 Dropit.BagOverlay:UpdateAllBags()
+                Dropit.BagOverlay:UpdateAuctionatorSelling()
                 Dropit.BagOverlay:UpdateMerchantFrame()
             end
+            if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
         end
     )
 
@@ -824,6 +832,7 @@ function UI:BuildSettingsTab(parent)
         function(v)
             Dropit.db.includeAHCut = v
             if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+            if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
         end
     )
 
@@ -833,6 +842,7 @@ function UI:BuildSettingsTab(parent)
         function() return Dropit.db and Dropit.db.showTooltipInfo end,
         function(v)
             Dropit.db.showTooltipInfo = v
+            if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
         end
     )
 
@@ -892,6 +902,7 @@ function UI:BuildSettingsTab(parent)
     clearLockBtn:SetScript("OnClick", function()
         Dropit:ClearLockedItems()
         RefreshLockBtn()
+        if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
     end)
     clearLockBtn.Refresh = RefreshLockBtn
     RefreshLockBtn()
@@ -911,6 +922,7 @@ function UI:BuildSettingsTab(parent)
     clearIgnoreBtn:SetScript("OnClick", function()
         Dropit:ClearIgnoredItems()
         RefreshIgnoreBtn()
+        if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
     end)
     clearIgnoreBtn.Refresh = RefreshIgnoreBtn
     RefreshIgnoreBtn()

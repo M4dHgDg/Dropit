@@ -5,7 +5,7 @@ ns.Dropit = Dropit
 _G.Dropit = Dropit
 
 Dropit.ADDON_NAME = ADDON_NAME
-Dropit.VERSION = "1.4.2"
+Dropit.VERSION = "1.4.3"
 
 -- 12.0 / Forever 1.60.1 combat & instance secret-value guard
 Dropit.IsSecret = issecretvalue or function() return false end
@@ -27,8 +27,8 @@ Dropit.DEFAULTS = {
     autoSellHelperAtMerchant = true, -- Automatically show AH/Vendor colors when a shop opens
     autoSellHelperAtAH = true,       -- Automatically show AH/Vendor colors when the Auction House opens
     contextOrbitAnimation = true,    -- Animated orbit on Vendor items in Shop & AH items at Auction House
-    ahColorId = "BLUE",              -- Configurable AH highlight color (default Blue)
-    vendorColorId = "GREEN",         -- Configurable Vendor highlight color (default Green)
+    ahColorId = "CYAN",              -- Configurable AH highlight color (default Cyan)
+    vendorColorId = "YELLOW",        -- Configurable Vendor highlight color (default Yellow)
     highlightDropOnLowBags = true,   -- Highlight cheapest item(s) when free slots < threshold
     lowBagLootAlert = true,          -- Show on-screen & chat alert when looting with low bag space
     dropHighlightCount = 1,          -- How many cheapest stacks to highlight in-bag (default 1)
@@ -37,13 +37,14 @@ Dropit.DEFAULTS = {
     dropGreyActiveQuests = false,    -- Also allow dropping active grey quest items still in your quest log
     dropTheme = "SOFT_RED",          -- Drop highlight theme (SOFT_RED, BLUE_ORBIT, RED_ORBIT, GOLD_ORBIT, BLUE_PULSE, RED_PULSE)
     overlayStyle = "BOTH",           -- "BOTH" (colored tint + border), "TINT" (translucent fill), "BORDER" (border only)
-    overlayOpacity = 0.35,           -- Translucent color fill opacity (0.10 - 0.75, default 35%)
+    rarityIndicatorStyle = "TOP_FADE", -- "OFF", "OUTER_BORDER", "TOP_FADE", "CORNER_TAG"
+    overlayOpacity = 0.15,           -- Translucent color fill opacity (0.10 - 0.75, default 15%)
     showCornerTags = false,          -- Optional tiny "AH" / "V" corner text badge
     showMinimapButton = true,        -- Show draggable Dropit button around the Minimap
     minimapOrbitAnimation = true,    -- Show animated circular red orbit around the Minimap button
     minimapAngle = 225,              -- Saved angle around Minimap (degrees)
     minimapIcon = { hide = false, minimapPos = 225 }, -- LibDBIcon-1.0 saved state
-    configVersion = 3,               -- Internal migration version
+    configVersion = 4,               -- Internal migration version
     position = nil,                  -- Saved frame position { point, relativePoint, x, y }
     ignoredItems = {},               -- [itemID] = true (excluded from Drop Helper suggestions)
     learnedQuests = {},              -- [itemID] = { [questID] = { name, level, faction } }
@@ -68,7 +69,7 @@ Dropit.AH_QUALITY_MODES = {
         id = "COMMON_MATS",
         label = "Common (Mats)",
         color = "FFFFE082",
-        desc = "Grey & white gear/food go to Vendor. White Trade Goods, Recipes, Bags & Reagents still check AH.",
+        desc = "Grey & white gear go to Vendor. White Trade Goods, Consumables, Recipes, Bags & Reagents still check AH.",
     },
     {
         id = "UNCOMMON",
@@ -102,6 +103,58 @@ function Dropit:SetAHQualityMode(modeId)
     self.db.includePoorInAH = (modeId == "POOR")
     if self.Scanner then
         self.Scanner:Refresh(true)
+    end
+    if self.SettingsPanel then
+        self.SettingsPanel:Refresh()
+    end
+end
+
+-- Selectable rarity-preserving styles shown while AH / Vendor highlight is active
+Dropit.RARITY_INDICATOR_STYLES = {
+    {
+        id = "OFF",
+        label = "Off",
+        desc = "Standard solid AH / Vendor highlight (full border + tint).",
+    },
+    {
+        id = "OUTER_BORDER",
+        label = "Outer Rarity",
+        desc = "Outer frame shows the item's rarity color (Uncommon+); inner tint & orbit show AH / Vendor.",
+    },
+    {
+        id = "TOP_FADE",
+        label = "Top Fade",
+        desc = "AH / Vendor color across the top fading down both sides; inside fades upward from the item's rarity color at the bottom to clear at the top.",
+    },
+    {
+        id = "CORNER_TAG",
+        label = "Tag Only (AH/V)",
+        desc = "Leaves the entire item icon and original rarity border untouched; shows only a crisp AH or V badge in the top-left corner.",
+    },
+}
+
+Dropit.RARITY_INDICATOR_MAP = {}
+for _, s in ipairs(Dropit.RARITY_INDICATOR_STYLES) do
+    Dropit.RARITY_INDICATOR_MAP[s.id] = s
+end
+
+function Dropit:GetRarityIndicatorStyle()
+    local id = self.db and self.db.rarityIndicatorStyle
+    if id and self.RARITY_INDICATOR_MAP[id] then
+        return id
+    end
+    return "TOP_FADE"
+end
+
+function Dropit:SetRarityIndicatorStyle(styleId)
+    if not self.db or not self.RARITY_INDICATOR_MAP[styleId] then
+        return
+    end
+    self.db.rarityIndicatorStyle = styleId
+    if self.BagOverlay then
+        self.BagOverlay:UpdateAllBags()
+        self.BagOverlay:UpdateAuctionatorSelling()
+        self.BagOverlay:UpdateMerchantFrame()
     end
     if self.SettingsPanel then
         self.SettingsPanel:Refresh()
@@ -465,12 +518,14 @@ end
 
 -- Configurable sell color choices (used for static highlights AND Shop/AH context orbit!)
 Dropit.SELL_COLORS = {
-    { id = "BLUE",   name = "Blue",   r = 0.25, g = 0.72, b = 1.00, hex = "FF40B8FF" },
-    { id = "GREEN",  name = "Green",  r = 0.20, g = 0.90, b = 0.42, hex = "FF33E66B" },
-    { id = "GOLD",   name = "Gold",   r = 1.00, g = 0.82, b = 0.12, hex = "FFFFD11F" },
-    { id = "PURPLE", name = "Purple", r = 0.76, g = 0.40, b = 1.00, hex = "FFC266FF" },
-    { id = "CYAN",   name = "Cyan",   r = 0.18, g = 0.92, b = 0.92, hex = "FF2EEBEB" },
-    { id = "ORANGE", name = "Orange", r = 1.00, g = 0.55, b = 0.18, hex = "FFFF8C2E" },
+    { id = "BLUE",        name = "Blue",        r = 0.25, g = 0.72, b = 1.00, hex = "FF40B8FF" },
+    { id = "GREEN",       name = "Green",       r = 0.20, g = 0.90, b = 0.42, hex = "FF33E66B" },
+    { id = "YELLOW",      name = "Yellow",      r = 1.00, g = 0.94, b = 0.20, hex = "FFFFF033" },
+    { id = "GOLD",        name = "Gold",        r = 1.00, g = 0.80, b = 0.12, hex = "FFFFCC1F" },
+    { id = "ORANGE",      name = "Orange",      r = 1.00, g = 0.55, b = 0.18, hex = "FFFF8C2E" },
+    { id = "DARK_ORANGE", name = "Dark Orange", r = 0.92, g = 0.34, b = 0.05, hex = "FFEB570D" },
+    { id = "CYAN",        name = "Cyan",        r = 0.18, g = 0.92, b = 0.92, hex = "FF2EEBEB" },
+    { id = "PURPLE",      name = "Purple",      r = 0.76, g = 0.40, b = 1.00, hex = "FFC266FF" },
 }
 
 Dropit.SELL_COLOR_MAP = {}
@@ -478,10 +533,10 @@ for _, c in ipairs(Dropit.SELL_COLORS) do
     Dropit.SELL_COLOR_MAP[c.id] = c
 end
 
--- Color palette: Blue (AH default), Green (Vendor default), Soft Red (Drop when low bag space)
+-- Color palette: Cyan (AH default), Yellow (Vendor default), Soft Red (Drop when low bag space)
 Dropit.COLORS = {
-    AH = { r = 0.25, g = 0.72, b = 1.00, hex = "FF40B8FF", tag = "AH" },
-    VENDOR = { r = 0.20, g = 0.90, b = 0.42, hex = "FF33E66B", tag = "V" },
+    AH = { r = 0.18, g = 0.92, b = 0.92, hex = "FF2EEBEB", tag = "AH" },
+    VENDOR = { r = 1.00, g = 0.94, b = 0.20, hex = "FFFFF033", tag = "V" },
     DROP_LOW = { r = 0.95, g = 0.25, b = 0.22, hex = "FFF24038" },
     DROP_HIGHLIGHT = { r = 1.00, g = 0.28, b = 0.20, hex = "FFFF4733" },
     LOCKED = { r = 1.00, g = 0.82, b = 0.20, hex = "FFFFD133" },
@@ -489,14 +544,14 @@ Dropit.COLORS = {
 }
 
 function Dropit:GetAHColor()
-    local id = (self.db and self.db.ahColorId) or "BLUE"
-    local c = self.SELL_COLOR_MAP[id] or self.SELL_COLOR_MAP.BLUE
+    local id = (self.db and self.db.ahColorId) or "CYAN"
+    local c = self.SELL_COLOR_MAP[id] or self.SELL_COLOR_MAP.CYAN
     return { r = c.r, g = c.g, b = c.b, hex = c.hex, tag = "AH", id = c.id, name = c.name }
 end
 
 function Dropit:GetVendorColor()
-    local id = (self.db and self.db.vendorColorId) or "GREEN"
-    local c = self.SELL_COLOR_MAP[id] or self.SELL_COLOR_MAP.GREEN
+    local id = (self.db and self.db.vendorColorId) or "YELLOW"
+    local c = self.SELL_COLOR_MAP[id] or self.SELL_COLOR_MAP.YELLOW
     return { r = c.r, g = c.g, b = c.b, hex = c.hex, tag = "V", id = c.id, name = c.name }
 end
 
@@ -788,6 +843,7 @@ function Dropit:InitDB()
     local oldVer = (type(DropitDB) == "table" and DropitDB.configVersion) or 0
     local isPreV2 = type(DropitDB) == "table" and oldVer < 2
     local isPreV3 = type(DropitDB) == "table" and oldVer < 3
+    local isPreV4 = type(DropitDB) == "table" and oldVer < 4
     DropitDB = CopyDefaults(DropitDB, self.DEFAULTS)
     if isPreV2 then
         if DropitDB.overlayStyle == "BORDER" then
@@ -798,6 +854,18 @@ function Dropit:InitDB()
         DropitDB.ahMinQualityMode = "COMMON_MATS"
         DropitDB.includePoorInAH = false
     end
+    if isPreV4 then
+        if DropitDB.ahColorId == "BLUE" then
+            DropitDB.ahColorId = "CYAN"
+        end
+        if DropitDB.vendorColorId == "GREEN" then
+            DropitDB.vendorColorId = "YELLOW"
+        end
+        if DropitDB.overlayOpacity == 0.35 or DropitDB.overlayOpacity == 0.30 then
+            DropitDB.overlayOpacity = 0.15
+        end
+        DropitDB.rarityIndicatorStyle = "TOP_FADE"
+    end
     DropitDB.configVersion = self.DEFAULTS.configVersion
     DropitCharDB = DropitCharDB or {}
     DropitCharDB.lockedItems = DropitCharDB.lockedItems or {}
@@ -806,9 +874,9 @@ function Dropit:InitDB()
     self.charDB = DropitCharDB
 
     -- Sync dynamic AH / Vendor colors into Dropit.COLORS
-    local ahC = self.SELL_COLOR_MAP[self.db.ahColorId] or self.SELL_COLOR_MAP.BLUE
+    local ahC = self.SELL_COLOR_MAP[self.db.ahColorId] or self.SELL_COLOR_MAP.CYAN
     self.COLORS.AH.r, self.COLORS.AH.g, self.COLORS.AH.b, self.COLORS.AH.hex = ahC.r, ahC.g, ahC.b, ahC.hex
-    local vC = self.SELL_COLOR_MAP[self.db.vendorColorId] or self.SELL_COLOR_MAP.GREEN
+    local vC = self.SELL_COLOR_MAP[self.db.vendorColorId] or self.SELL_COLOR_MAP.YELLOW
     self.COLORS.VENDOR.r, self.COLORS.VENDOR.g, self.COLORS.VENDOR.b, self.COLORS.VENDOR.hex = vC.r, vC.g, vC.b, vC.hex
 end
 
@@ -925,7 +993,7 @@ function Dropit:RegisterSlashCommands()
                 end
                 if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
             else
-                local cur = math.floor(((Dropit.db.overlayOpacity or 0.35) * 100) + 0.5)
+                local cur = math.floor(((Dropit.db.overlayOpacity or 0.15) * 100) + 0.5)
                 Dropit:Print("Usage: /dropit alpha <10-75> (current: " .. tostring(cur) .. "%)")
             end
         elseif cmd == "minimap" then
@@ -980,7 +1048,7 @@ function Dropit:RegisterSlashCommands()
             Dropit:Print("  |cFFFFD100/dropit alert|r - Toggle low bag space alert when looting")
             Dropit:Print("  |cFFFFD100/dropit lootswap|r - Toggle Loot Swap card when bags are full")
             Dropit:Print("  |cFFFFD100/dropit ahcut|r - Toggle 5% AH fee deduction")
-            Dropit:Print("  |cFFFFD100/dropit alpha <10-75>|r - Set tint opacity % (default: 35)")
+            Dropit:Print("  |cFFFFD100/dropit alpha <10-75>|r - Set tint opacity % (default: 15)")
             Dropit:Print("  |cFFFFD100/dropit minimap|r - Toggle Minimap button")
             Dropit:Print("  |cFFFFD100/dropit style|r - Cycle highlight style (Tint + Border / Tint / Border)")
             Dropit:Print("  |cFFFFD100/dropit expired <0-10>|r - Switch non-stackable <= Uncommon to Vendor after N AH expires (default: 2)")

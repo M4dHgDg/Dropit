@@ -48,7 +48,7 @@ local LOCK_ATLAS_CANDIDATES = {
 }
 
 local function GetFillOpacity()
-    local op = (Dropit.db and Dropit.db.overlayOpacity) or 0.35
+    local op = (Dropit.db and Dropit.db.overlayOpacity) or 0.15
     if op < 0.08 then op = 0.08 end
     if op > 0.80 then op = 0.80 end
     return op
@@ -326,6 +326,102 @@ local function SyncOverlayLevel(overlay, itemButton)
     end
 end
 
+local RARITY_RGB = {
+    [0] = { 0.62, 0.62, 0.62 }, -- Poor
+    [1] = { 1.00, 1.00, 1.00 }, -- Common
+    [2] = { 0.12, 1.00, 0.00 }, -- Uncommon
+    [3] = { 0.00, 0.56, 1.00 }, -- Rare
+    [4] = { 0.72, 0.28, 1.00 }, -- Epic
+    [5] = { 1.00, 0.50, 0.00 }, -- Legendary
+}
+
+local function GetRarityRGB(quality)
+    if type(quality) ~= "number" then
+        return nil
+    end
+    local c = RARITY_RGB[quality]
+    if c then
+        return c[1], c[2], c[3]
+    end
+    if C_Item and C_Item.GetItemQualityColor then
+        local r, g, b = C_Item.GetItemQualityColor(quality)
+        if r and g and b then
+            return r, g, b
+        end
+    end
+    return nil
+end
+
+local function ApplyVerticalGradient(tex, r, g, b, topAlpha, bottomAlpha)
+    if CreateColor and tex.SetGradient then
+        tex:SetColorTexture(1, 1, 1, 1)
+        local ok = pcall(tex.SetGradient, tex, "VERTICAL",
+            CreateColor(r, g, b, bottomAlpha),
+            CreateColor(r, g, b, topAlpha))
+        if ok then
+            return
+        end
+    end
+    if tex.SetGradientAlpha then
+        tex:SetColorTexture(1, 1, 1, 1)
+        local ok = pcall(tex.SetGradientAlpha, tex, "VERTICAL", r, g, b, bottomAlpha, r, g, b, topAlpha)
+        if ok then
+            return
+        end
+    end
+    tex:SetColorTexture(r, g, b, topAlpha)
+end
+
+local function EnsureTopFadeLayers(overlay)
+    if overlay.topFade then
+        return overlay.topFade
+    end
+    local edgeSize = 2
+    local tf = {}
+
+    -- Top solid bar (100% AH / Vendor color)
+    local topBar = overlay:CreateTexture(nil, "OVERLAY", nil, 2)
+    topBar:SetPoint("TOPLEFT", overlay, "TOPLEFT", 1, -1)
+    topBar:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -1, -1)
+    topBar:SetHeight(edgeSize)
+    topBar:Hide()
+    tf.topBar = topBar
+
+    -- Left & right side edges fading smoothly pixel-by-pixel from 100% at top -> 50% at middle -> 0% at bottom
+    local leftFade = overlay:CreateTexture(nil, "OVERLAY", nil, 2)
+    leftFade:SetPoint("TOPLEFT", overlay, "TOPLEFT", 1, -1)
+    leftFade:SetPoint("BOTTOMLEFT", overlay, "BOTTOMLEFT", 1, 1)
+    leftFade:SetWidth(edgeSize)
+    leftFade:Hide()
+    tf.leftFade = leftFade
+
+    local rightFade = overlay:CreateTexture(nil, "OVERLAY", nil, 2)
+    rightFade:SetPoint("TOPRIGHT", overlay, "TOPRIGHT", -1, -1)
+    rightFade:SetPoint("BOTTOMRIGHT", overlay, "BOTTOMRIGHT", -1, 1)
+    rightFade:SetWidth(edgeSize)
+    rightFade:Hide()
+    tf.rightFade = rightFade
+
+    -- Soft top-down translucent wash fading to 0% at the bottom so original icon & rarity stay clear
+    local fillFade = overlay:CreateTexture(nil, "ARTWORK")
+    fillFade:SetPoint("TOPLEFT", overlay, "TOPLEFT", 2, -2)
+    fillFade:SetPoint("BOTTOMRIGHT", overlay, "BOTTOMRIGHT", -2, 2)
+    fillFade:Hide()
+    tf.fillFade = fillFade
+
+    overlay.topFade = tf
+    return tf
+end
+
+local function HideRarityLayers(overlay)
+    if overlay.topFade then
+        overlay.topFade.topBar:Hide()
+        overlay.topFade.leftFade:Hide()
+        overlay.topFade.rightFade:Hide()
+        overlay.topFade.fillFade:Hide()
+    end
+end
+
 local function HideColorLayers(overlay)
     StopOverlayAnimation(overlay)
     overlay.iconBorder:Hide()
@@ -335,6 +431,7 @@ local function HideColorLayers(overlay)
     end
     overlay.badgeBg:Hide()
     overlay.badgeText:Hide()
+    HideRarityLayers(overlay)
 end
 
 local function SetLockVisible(overlay, visible)
@@ -347,14 +444,63 @@ local function SetLockVisible(overlay, visible)
     end
 end
 
-local function ApplySubtleStyle(overlay, r, g, b, intensity, tagText, tagR, tagG, tagB, forceTag)
+local function ApplySubtleStyle(overlay, r, g, b, intensity, tagText, tagR, tagG, tagB, forceTag, itemQuality)
     local style = (Dropit.db and Dropit.db.overlayStyle) or "BOTH"
     local scale = intensity or 1.0
     local fillAlpha = math.min(0.80, GetFillOpacity() * scale)
 
+    local isSellContext = (itemQuality ~= nil)
+    local rarityMode = (isSellContext and Dropit.GetRarityIndicatorStyle)
+        and Dropit:GetRarityIndicatorStyle() or "OFF"
+
     HideColorLayers(overlay)
 
-    if style == "BORDER" then
+    -- Mode 3: Tag Only (AH / V) -> leave the entire icon & Blizzard's rarity border 100% original!
+    if rarityMode == "CORNER_TAG" and tagText and tagText ~= "" then
+        overlay.badgeBg:SetColorTexture(0.03, 0.03, 0.06, 0.90)
+        overlay.badgeBg:SetSize(#tagText >= 2 and 22 or 15, 13)
+        overlay.badgeText:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+        overlay.badgeText:SetText(tagText)
+        overlay.badgeText:SetTextColor(tagR or r, tagG or g, tagB or b, 1)
+        overlay.badgeBg:Show()
+        overlay.badgeText:Show()
+        return
+    end
+
+    -- Mode 2: Top Fade -> AH / Vendor across top edge fading down both sides; bottom-up rarity veil inside
+    if rarityMode == "TOP_FADE" then
+        local tf = EnsureTopFadeLayers(overlay)
+        local edgeAlpha = math.min(1.0, 0.98 * scale)
+        tf.topBar:SetColorTexture(r, g, b, edgeAlpha)
+        tf.topBar:Show()
+        ApplyVerticalGradient(tf.leftFade, r, g, b, edgeAlpha, 0)
+        tf.leftFade:Show()
+        ApplyVerticalGradient(tf.rightFade, r, g, b, edgeAlpha, 0)
+        tf.rightFade:Show()
+        if style ~= "BORDER" and itemQuality and itemQuality >= 2 then
+            local qr, qg, qb = GetRarityRGB(itemQuality)
+            if qr then
+                -- Boost bottom rarity fade (15% base -> 50% bottom rarity veil) so rarity pops cleanly in AH/Vendor view
+                local bottomRarityAlpha = math.min(0.85, GetFillOpacity() + 0.35)
+                ApplyVerticalGradient(tf.fillFade, qr, qg, qb, 0, bottomRarityAlpha)
+                tf.fillFade:Show()
+            end
+        end
+    elseif rarityMode == "OUTER_BORDER" and itemQuality >= 2 then
+        -- Mode 1: Outer border shows the item's native rarity color; inner tint shows AH / Vendor
+        local qr, qg, qb = GetRarityRGB(itemQuality)
+        if qr then
+            local innerAlpha = math.max(fillAlpha, style == "BORDER" and 0.28 or fillAlpha)
+            overlay.fill:SetColorTexture(r, g, b, innerAlpha)
+            overlay.fill:Show()
+            overlay.iconBorder:SetVertexColor(qr, qg, qb, 1.0)
+            overlay.iconBorder:Show()
+            for _, edge in ipairs(overlay.edges) do
+                edge:SetColorTexture(qr, qg, qb, 0.96)
+                edge:Show()
+            end
+        end
+    elseif style == "BORDER" then
         overlay.iconBorder:SetVertexColor(r, g, b, math.min(1.0, 0.95 * scale))
         overlay.iconBorder:Show()
         for _, edge in ipairs(overlay.edges) do
@@ -381,12 +527,24 @@ local function ApplySubtleStyle(overlay, r, g, b, intensity, tagText, tagR, tagG
 
     local showTag = forceTag or (Dropit.db and Dropit.db.showCornerTags == true)
     if showTag and tagText and tagText ~= "" then
+        overlay.badgeBg:SetColorTexture(0.04, 0.04, 0.07, 0.80)
+        overlay.badgeBg:SetSize(#tagText >= 2 and 20 or 13, 11)
+        overlay.badgeText:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 8, "OUTLINE")
         overlay.badgeText:SetText(tagText)
         overlay.badgeText:SetTextColor(tagR or r, tagG or g, tagB or b, 1)
-        overlay.badgeBg:SetWidth(#tagText >= 2 and 20 or 13)
         overlay.badgeBg:Show()
         overlay.badgeText:Show()
     end
+end
+
+function BagOverlay:ApplySellPreviewToOverlay(overlay, quality, category)
+    if not overlay then
+        return
+    end
+    local c = (category == "VENDOR") and Dropit:GetVendorColor() or Dropit:GetAHColor()
+    SetLockVisible(overlay, false)
+    ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.90, c.tag, nil, nil, nil, false, quality or 2)
+    overlay:Show()
 end
 
 function BagOverlay:ApplyDropThemeToOverlay(overlay, theme, intensity, tagText, tagR, tagG, tagB)
@@ -589,19 +747,20 @@ function BagOverlay:UpdateItemButton(itemButton)
 
     local cat = entry.pricing.category
     local contextOrbit = (Dropit.db == nil) or (Dropit.db.contextOrbitAnimation ~= false)
+    local allowOrbit = contextOrbit and (Dropit:GetRarityIndicatorStyle() ~= "CORNER_TAG")
 
     if cat == "AH" then
         local c = Dropit:GetAHColor()
-        ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.90, c.tag)
+        ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.90, c.tag, nil, nil, nil, false, entry.quality or 1)
         overlay:Show()
-        if contextOrbit and Dropit.state.auctionHouseOpen then
+        if allowOrbit and Dropit.state.auctionHouseOpen then
             StartOverlayAnimation(overlay, "ORBIT", c.r, c.g, c.b, 0.95)
         end
     elseif cat == "VENDOR" then
         local c = Dropit:GetVendorColor()
-        ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.85, c.tag)
+        ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.85, c.tag, nil, nil, nil, false, entry.quality or 1)
         overlay:Show()
-        if contextOrbit and Dropit.state.merchantOpen then
+        if allowOrbit and Dropit.state.merchantOpen then
             StartOverlayAnimation(overlay, "ORBIT", c.r, c.g, c.b, 0.95)
         end
     else
@@ -942,18 +1101,28 @@ function BagOverlay:UpdateAuctionatorButton(btn, passedInfo)
     SetLockVisible(overlay, false)
 
     local contextOrbit = (Dropit.db == nil) or (Dropit.db.contextOrbitAnimation ~= false)
+    local allowOrbit = contextOrbit and (Dropit:GetRarityIndicatorStyle() ~= "CORNER_TAG")
     local isAHOpen = Dropit:IsAuctionHouseVisible()
+
+    local itemQuality = entry and entry.quality or nil
+    if itemQuality == nil then
+        local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+        if getInfo and (data.itemLink or data.itemID) then
+            local _, _, q = getInfo(data.itemLink or data.itemID)
+            itemQuality = q
+        end
+    end
 
     if pricing.category == "AH" then
         local c = Dropit:GetAHColor()
-        ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.90, c.tag)
+        ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.90, c.tag, nil, nil, nil, false, itemQuality or 1)
         overlay:Show()
-        if contextOrbit and isAHOpen then
+        if allowOrbit and isAHOpen then
             StartOverlayAnimation(overlay, "ORBIT", c.r, c.g, c.b, 0.95)
         end
     elseif pricing.category == "VENDOR" then
         local c = Dropit:GetVendorColor()
-        ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.85, c.tag)
+        ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.85, c.tag, nil, nil, nil, false, itemQuality or 1)
         overlay:Show()
     else
         HideAuctionatorOverlay(btn)
@@ -1163,7 +1332,8 @@ function BagOverlay:UpdateMerchantFrame()
                             SyncOverlayLevel(overlay, btn)
                             SetLockVisible(overlay, false)
                             local c = Dropit:GetAHColor()
-                            ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.90, c.tag)
+                            local _, _, mQuality = (C_Item and C_Item.GetItemInfo or GetItemInfo)(itemLink)
+                            ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.90, c.tag, nil, nil, nil, false, mQuality or 1)
                             overlay:Show()
                             highlighted = true
                         end
@@ -1197,7 +1367,7 @@ function BagOverlay:UpdateMerchantFrame()
                         SyncOverlayLevel(overlay, btn)
                         SetLockVisible(overlay, false)
                         local c = (p.category == "AH") and Dropit:GetAHColor() or Dropit:GetVendorColor()
-                        ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.85, c.tag)
+                        ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.85, c.tag, nil, nil, nil, false, quality or 1)
                         overlay:Show()
                         highlighted = true
                     end
