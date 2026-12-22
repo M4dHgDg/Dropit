@@ -5,7 +5,7 @@ ns.Dropit = Dropit
 _G.Dropit = Dropit
 
 Dropit.ADDON_NAME = ADDON_NAME
-Dropit.VERSION = "1.4.3"
+Dropit.VERSION = "1.5.0"
 
 -- 12.0 / Forever 1.60.1 combat & instance secret-value guard
 Dropit.IsSecret = issecretvalue or function() return false end
@@ -17,6 +17,7 @@ Dropit.DEFAULTS = {
     ahProfitPercent = 10,            -- AH must beat Vendor by at least 10%
     ahMinProfitCopper = 20,          -- Minimum total stack profit over vendor in copper (default 20c)
     includeAHCut = true,             -- Account for 5% Auction House cut when comparing AH vs Vendor
+    ahPriceSourcePriority = "TSM_FIRST", -- "TSM_FIRST" (TSM -> Auctionator -> Cache) or "AUCTIONATOR_FIRST"
     ahMinQualityMode = "COMMON_MATS",-- POOR, COMMON, COMMON_MATS (grey & white gear = Vendor; white mats/recipes = AH), UNCOMMON
     skipVendorConsumables = true,    -- Never flag consumables (potions, food, drink, elixirs, scrolls) as Vendor items
     includePoorInAH = false,         -- Legacy mirror (true only when ahMinQualityMode == "POOR")
@@ -31,6 +32,7 @@ Dropit.DEFAULTS = {
     vendorColorId = "YELLOW",        -- Configurable Vendor highlight color (default Yellow)
     highlightDropOnLowBags = true,   -- Highlight cheapest item(s) when free slots < threshold
     lowBagLootAlert = true,          -- Show on-screen & chat alert when looting with low bag space
+    enableQuickDrop = true,          -- Show compact floating Quick-Drop icon button when bag space is low
     dropHighlightCount = 1,          -- How many cheapest stacks to highlight in-bag (default 1)
     enableLootSwap = true,           -- Show Loot Swap comparison card when loot won't fit in bags
     dropCompletedQuestItems = true,  -- Suggest dropping leftover completed & abandoned grey quest items
@@ -46,6 +48,7 @@ Dropit.DEFAULTS = {
     minimapIcon = { hide = false, minimapPos = 225 }, -- LibDBIcon-1.0 saved state
     configVersion = 4,               -- Internal migration version
     position = nil,                  -- Saved frame position { point, relativePoint, x, y }
+    quickDropPos = nil,              -- Saved floating Quick-Drop button position { point, relativePoint, x, y }
     ignoredItems = {},               -- [itemID] = true (excluded from Drop Helper suggestions)
     learnedQuests = {},              -- [itemID] = { [questID] = { name, level, faction } }
     ahCache = {},                    -- [realmKey] = { [itemID] = { price = copper, time = timestamp } }
@@ -947,6 +950,24 @@ function Dropit:RegisterSlashCommands()
             Dropit.db.lowBagLootAlert = not (Dropit.db.lowBagLootAlert ~= false)
             Dropit:Print("Low bag space loot alert: " .. (Dropit.db.lowBagLootAlert and "|cFF33E66BON|r" or "|cFFFF4444OFF|r"))
             if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
+        elseif cmd == "quickdrop" or cmd == "qd" then
+            local sub = string.lower(arg or "")
+            if sub == "move" or sub == "preview" then
+                if Dropit.QuickDrop then
+                    local on = Dropit.QuickDrop:TogglePreviewMode()
+                    Dropit:Print("Quick-Drop move preview: " .. (on and "|cFF33E66BON|r (drag button to position, right-click to finish)" or "|cFFFF4444OFF|r"))
+                end
+            elseif sub == "reset" then
+                if Dropit.QuickDrop then
+                    Dropit.QuickDrop:ResetPosition()
+                end
+                Dropit:Print("Quick-Drop button position reset.")
+            else
+                Dropit.db.enableQuickDrop = not (Dropit.db.enableQuickDrop ~= false)
+                Dropit:Print("Floating Quick-Drop button: " .. (Dropit.db.enableQuickDrop and "|cFF33E66BON|r" or "|cFFFF4444OFF|r"))
+                if Dropit.QuickDrop then Dropit.QuickDrop:Update(Dropit.state.lastScan) end
+                if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
+            end
         elseif cmd == "lootswap" then
             Dropit.db.enableLootSwap = not Dropit.db.enableLootSwap
             Dropit:Print("Loot Swap card (when bags are full): " .. (Dropit.db.enableLootSwap and "|cFF33E66BON|r" or "|cFFFF4444OFF|r"))
@@ -1031,8 +1052,10 @@ function Dropit:RegisterSlashCommands()
             Dropit:ClearIgnoredItems()
         elseif cmd == "resetpos" then
             Dropit.db.position = nil
+            Dropit.db.quickDropPos = nil
             if Dropit.UI then Dropit.UI:ResetPosition() end
-            Dropit:Print("Window position reset.")
+            if Dropit.QuickDrop then Dropit.QuickDrop:ResetPosition() end
+            Dropit:Print("Window & Quick-Drop button positions reset.")
         else
             Dropit:Print("Commands:")
             Dropit:Print("  |cFFFFD100/dropit|r - Toggle list window")
@@ -1046,6 +1069,7 @@ function Dropit:RegisterSlashCommands()
             Dropit:Print("  |cFFFFD100/dropit minprofit <val>|r - Min AH profit in copper or g/s/c (e.g. 20, 2s50c; default: 20c)")
             Dropit:Print("  |cFFFFD100/dropit contextorbit|r - Toggle animated orbit in Shop (Vendor) & AH (AH)")
             Dropit:Print("  |cFFFFD100/dropit alert|r - Toggle low bag space alert when looting")
+            Dropit:Print("  |cFFFFD100/dropit quickdrop [move|reset]|r - Toggle or reposition floating Quick-Drop button")
             Dropit:Print("  |cFFFFD100/dropit lootswap|r - Toggle Loot Swap card when bags are full")
             Dropit:Print("  |cFFFFD100/dropit ahcut|r - Toggle 5% AH fee deduction")
             Dropit:Print("  |cFFFFD100/dropit alpha <10-75>|r - Set tint opacity % (default: 15)")
@@ -1091,6 +1115,9 @@ if bootFrame then
             end
             if Dropit.LootSwap then
                 Dropit.LootSwap:Init()
+            end
+            if Dropit.QuickDrop then
+                Dropit.QuickDrop:Init()
             end
             if Dropit.QuestIntel then
                 Dropit.QuestIntel:Init()

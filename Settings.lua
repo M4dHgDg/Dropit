@@ -387,7 +387,7 @@ function SettingsPanel:Init()
     -- =================================================================
     local dropPage = self.tabPages.DROP
 
-    local lowBagCard = CreateCard(dropPage, 0, 214, "Low Bag Space & Alerts")
+    local lowBagCard = CreateCard(dropPage, 0, 242, "Low Bag Space & Alerts")
 
     local cbDrop = CreateCheckbox(
         lowBagCard, 12, -36,
@@ -410,8 +410,34 @@ function SettingsPanel:Init()
     )
     addRefresher(function() cbLootAlert:Refresh() end)
 
+    local cbQuickDrop = CreateCheckbox(
+        lowBagCard, 12, -88,
+        "Floating Quick-Drop button on low bag space (click twice to delete)",
+        function() return Dropit.db and Dropit.db.enableQuickDrop ~= false end,
+        function(v)
+            Dropit.db.enableQuickDrop = v
+            if Dropit.QuickDrop then
+                Dropit.QuickDrop:Update(Dropit.state.lastScan)
+            end
+        end
+    )
+    addRefresher(function() cbQuickDrop:Refresh() end)
+
+    local moveQuickDropBtn = CreateChoiceButton(lowBagCard, 112, 21, "Move / Preview")
+    moveQuickDropBtn:SetPoint("TOPRIGHT", lowBagCard, "TOPRIGHT", -14, -88)
+    moveQuickDropBtn:SetScript("OnClick", function()
+        if Dropit.QuickDrop then
+            Dropit.QuickDrop:TogglePreviewMode()
+        end
+    end)
+    addRefresher(function()
+        local active = Dropit.QuickDrop and Dropit.QuickDrop:IsPreviewActive()
+        moveQuickDropBtn:SetSelected(active == true)
+        moveQuickDropBtn.label:SetText(active and "Stop Moving" or "Move / Preview")
+    end)
+
     local thresholdSlider = CreateSliderControl(
-        lowBagCard, 16, -96, 272, 1, 100, 1,
+        lowBagCard, 16, -124, 272, 1, 100, 1,
         "Trigger when free general bag slots are fewer than:",
         function(v)
             if v >= 100 then
@@ -452,7 +478,7 @@ function SettingsPanel:Init()
     end)
 
     local countSlider = CreateSliderControl(
-        lowBagCard, 16, -154, 272, 1, 5, 1,
+        lowBagCard, 16, -182, 272, 1, 5, 1,
         "Cheapest stacks highlighted at once:",
         function(v) return "|cFFFFD100" .. tostring(v) .. "|r" end,
         function() return (Dropit.db and Dropit.db.dropHighlightCount) or 1 end,
@@ -463,7 +489,7 @@ function SettingsPanel:Init()
     )
     addRefresher(function() countSlider:Refresh() end)
 
-    local lootProtCard = CreateCard(dropPage, -226, 198, "Loot Swap & Drop Protection")
+    local lootProtCard = CreateCard(dropPage, -254, 198, "Loot Swap & Drop Protection")
 
     local cbLootSwap = CreateCheckbox(
         lootProtCard, 12, -36,
@@ -1067,18 +1093,38 @@ function SettingsPanel:Init()
         end
     end)
 
-    local statusCard = CreateCard(generalPage, -286, 118, "Price Sources & Quick Commands")
+    local statusCard = CreateCard(generalPage, -286, 152, "Price Sources & Quick Commands")
 
     local sourceStatus = statusCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     sourceStatus:SetPoint("TOPLEFT", statusCard, "TOPLEFT", 16, -38)
 
+    local prioLabel = statusCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    prioLabel:SetPoint("TOPLEFT", statusCard, "TOPLEFT", 16, -64)
+    prioLabel:SetText("AH Price Priority:")
+
+    local prioTSMBtn = CreateChoiceButton(statusCard, 154, 21, "TSM First (Auto)")
+    prioTSMBtn:SetPoint("LEFT", prioLabel, "RIGHT", 10, 0)
+    prioTSMBtn:SetScript("OnClick", function()
+        Dropit.db.ahPriceSourcePriority = "TSM_FIRST"
+        if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+        SettingsPanel:Refresh()
+    end)
+
+    local prioAuctBtn = CreateChoiceButton(statusCard, 134, 21, "Auctionator First")
+    prioAuctBtn:SetPoint("LEFT", prioTSMBtn, "RIGHT", 6, 0)
+    prioAuctBtn:SetScript("OnClick", function()
+        Dropit.db.ahPriceSourcePriority = "AUCTIONATOR_FIRST"
+        if Dropit.Scanner then Dropit.Scanner:Refresh(true) end
+        SettingsPanel:Refresh()
+    end)
+
     local cmdLine1 = statusCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    cmdLine1:SetPoint("TOPLEFT", statusCard, "TOPLEFT", 16, -64)
+    cmdLine1:SetPoint("TOPLEFT", statusCard, "TOPLEFT", 16, -96)
     cmdLine1:SetText("|cFFFFD100/dropit|r  Open list     |cFFFFD100/dropit sell|r  Toggle bag colors     |cFFFFD100/dropit ahquality|r  Min AH quality")
 
     local cmdLine2 = statusCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    cmdLine2:SetPoint("TOPLEFT", statusCard, "TOPLEFT", 16, -86)
-    cmdLine2:SetText("|cFFFFD100/dropit settings|r  Open this panel     |cFFFFD100/dropit alert|r  Toggle low-bag alert     |cFFFFD100/dropit help|r  All commands")
+    cmdLine2:SetPoint("TOPLEFT", statusCard, "TOPLEFT", 16, -118)
+    cmdLine2:SetText("|cFFFFD100/dropit settings|r  Open this panel     |cFFFFD100/dropit quickdrop move|r  Move Quick-Drop     |cFFFFD100/dropit help|r  All")
 
     addRefresher(function()
         clearLockBtn.label:SetText(string.format("Unlock All (%d)", Dropit:GetLockedItemCount()))
@@ -1093,6 +1139,9 @@ function SettingsPanel:Init()
         clearExpiredBtn.label:SetText(string.format("Clear Expired (%d)", expCount))
         if Dropit.Pricing then
             sourceStatus:SetText("Active AH Source: |cFFFFD100" .. Dropit.Pricing:GetActivePriceSourcesSummary() .. "|r")
+            local prio = Dropit.Pricing:GetPriceSourcePriority()
+            prioTSMBtn:SetSelected(prio == "TSM_FIRST")
+            prioAuctBtn:SetSelected(prio == "AUCTIONATOR_FIRST")
         end
     end)
 

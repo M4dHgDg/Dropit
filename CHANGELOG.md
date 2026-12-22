@@ -2,6 +2,22 @@
 
 All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
 
+## [1.5.0] - 2026-12-22
+### Added
+- **Floating Quick-Drop HUD Button (`QuickDrop.lua`):**
+  - Automatically appears as a compact, draggable `40x40` item icon on your screen whenever general bag space drops below your threshold (hidden automatically when bag space is fine or while at a Shop/Auction House).
+  - Displays the cheapest droppable stack's icon, stack count, and live free-slot counter badge, with a full hover tooltip showing free slots, item name, stack value, and source (or leftover quest status).
+  - **2-Click Safe Delete:** First left-click arms confirmation (`DEL?` red overlay for 4 seconds); second left-click deletes the stack directly without opening your bags and prints confirmation in chat.
+  - **Quick Controls:** Right-click cycles to the next cheapest item (`#2`, `#3`, ...); `Ctrl + Shift + Left-Click` locks the item; drag freely anywhere on screen (position saved).
+  - **Settings & Slash Commands:** Added `Floating Quick-Drop button on low bag space` checkbox and `Move / Preview` repositioning toggle under **Settings → Drop & Loot**, plus `/dropit quickdrop [move|reset]`.
+
+- **AH Price Source Priority (`TSM First` by default):** Dropit now checks **TradeSkillMaster (TSM)** first (`dbminbuyout` → `dbmarket` → `dbrecent` → `dbregionmarketavg`) when installed so players running the TSM Desktop App automatically get fresh background prices, while seamlessly falling back to **Auctionator** → **Dropit AH Cache** for everyone else. Toggleable under **Settings → General & Data** (`TSM First (Auto)` vs `Auctionator First`).
+
+### Fixed
+- **Tradeable Completed Quest Item & Trade Good Drop Sorting (`Scanner.lua`, `QuestIntel.lua`):** Normal Trade Goods/Gems used in old quests (like *Jade* worth `8s+`) are no longer flagged as "safe to drop" quest leftovers, and tradeable completed quest items with real gold value (such as *Green Hills of Stranglethorn* pages worth `3s+` on the AH) are no longer forced to the #1 drop slot ahead of cheaper vendor trash (like `49c` *Fish Oil*) — only genuinely worthless `0c` leftover quest items get #1 drop priority.
+
+---
+
 ## [1.4.3] - 2026-12-18
 ### Added
 - **Item Rarity Indicator Styles (`Settings` → `Appearance`):** Added 4 selectable ways to preserve item rarity visibility while AH / Vendor highlighting is active, with live Green / Epic AH previews inside Settings:

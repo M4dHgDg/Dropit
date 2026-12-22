@@ -20,8 +20,11 @@ Smart bag-space drop helper, Ctrl+Shift+Click item locker, full-bag Loot Swap ca
   - *Blue Pulse (Animated)*
   - *Red Pulse (Animated)*
 
-### 2. Full-Bag Loot Swap Card & Zero-Loss Space Savers
-- When your bags are **completely full** while looting and an item won't fit, a compact **Loot Swap** card appears right beside the loot window (configurable in Settings or `/dropit lootswap`):
+### 2. Floating Quick-Drop HUD Button & Full-Bag Loot Swap Card
+- **Floating Quick-Drop Icon Button:** When general bag space drops below your threshold (and you're not at a Shop/AH), a compact draggable icon appears showing the cheapest stack to drop (with stack count & free slots badge):
+  - **Left-Click twice** (4s red `DEL?` safety confirmation) to delete it instantly without even opening your bags.
+  - **Right-Click** to cycle to the next cheapest item; **`Ctrl + Shift + Left-Click`** to lock it; **Drag** to move anywhere (use **Settings → Drop & Loot → `Move / Preview`** or `/dropit quickdrop move` to position it anytime).
+- **Full-Bag Loot Swap Card:** When your bags are **completely full** while looting and an item won't fit, a compact **Loot Swap** card appears right beside the loot window (configurable in Settings or `/dropit lootswap`):
   - **Zero-Loss First:** Automatically detects if you can free a slot with **zero items lost** — by **combining partial stacks** (`x4 + x7 -> x11`) or **moving a crafting reagent / specialty item** into an empty slot in your Reagent Bag or specialty bag (`Combine & Loot` / `Move & Loot`).
   - **Value Comparison:** Otherwise compares the incoming loot stack against your cheapest bag stack (using full stack Vendor/AH value) and tells you clearly whether it's **`Worth making room (+12s)`**, **`Even trade`**, or **`Not worth it (-4s loss)`**, with safe confirmation for valuable items and a **`Next Bag Item`** button to cycle options.
 
@@ -78,6 +81,7 @@ Make sure `Dropit.toc` is directly inside `...\AddOns\Dropit\Dropit.toc`.
 | `/dropit ahquality <mode>` | Set Min AH quality (`poor`, `common`, `mats`, `uncommon`; default: `mats`) |
 | `/dropit minprofit <val>` | Set minimum AH profit in copper or `g/s/c` (e.g. `20`, `2s50c`; default: `20c`) |
 | `/dropit alert` | Toggle low bag space loot alert (on-screen & chat) |
+| `/dropit quickdrop [move\|reset]` | Toggle or reposition the floating Quick-Drop button |
 | `/dropit lootswap` | Toggle full-bag Loot Swap card & zero-loss combine/move helper |
 | `/dropit contextorbit` | Toggle animated orbit in Shop (Vendor) & Auction House (AH) |
 | `/dropit ahcut` | Toggle 5% AH fee deduction |

@@ -155,6 +155,10 @@ function Scanner:ScanSlot(bag, slot, isGeneralBag)
     end
     entry.isSafeQuestDrop = (entry.questIntel ~= nil and entry.questIntel.canDrop == true)
     entry.pricing = Dropit.Pricing:ClassifyItem(entry)
+    -- Only treat a completed/abandoned quest item as a 0-value top-priority drop if it has NO real Vendor/AH sale value!
+    -- Tradeable completed quest items with real gold value (e.g., Green Hills of Stranglethorn pages) sort by their actual value.
+    entry.isWorthlessQuestDrop = (entry.isSafeQuestDrop == true)
+        and ((entry.pricing and entry.pricing.effectiveTotal or 0) <= 0)
     return entry
 end
 
@@ -272,13 +276,14 @@ function Scanner:ScanAllBags()
         end
     end
 
-    -- Sort drop candidates: leftover completed/grey quest items FIRST (0 value), then lowest TOTAL stack value!
+    -- Sort drop candidates: worthless 0c leftover quest items FIRST, then lowest TOTAL stack value!
+    -- Sellable completed quest items (e.g., Green Hills pages worth 3s+ on AH) sort fairly by their actual gold value.
     table.sort(result.dropCandidates, function(a, b)
-        if (a.isSafeQuestDrop == true) ~= (b.isSafeQuestDrop == true) then
-            return a.isSafeQuestDrop == true
+        if (a.isWorthlessQuestDrop == true) ~= (b.isWorthlessQuestDrop == true) then
+            return a.isWorthlessQuestDrop == true
         end
-        local va = a.pricing.effectiveTotal or 0
-        local vb = b.pricing.effectiveTotal or 0
+        local va = (a.pricing and a.pricing.effectiveTotal) or 0
+        local vb = (b.pricing and b.pricing.effectiveTotal) or 0
         if va ~= vb then
             return va < vb
         end
@@ -535,6 +540,9 @@ function Scanner:Refresh(immediate)
 
         if Dropit.UI then
             Dropit.UI:RefreshData(scan)
+        end
+        if Dropit.QuickDrop then
+            Dropit.QuickDrop:Update(scan)
         end
         if Dropit.BagOverlay then
             Dropit.BagOverlay:UpdateAllBags()

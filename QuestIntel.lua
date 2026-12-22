@@ -505,12 +505,16 @@ function QuestIntel:EvaluateItem(itemID, itemName, isBagQuestItem, bagQuestID)
         }
     end
 
+    -- Only actual quest-flagged items should be flagged "safe to drop" on quest completion/grey status.
+    -- Normal trade goods / gems / materials (e.g. Jade, Cloth, Bars) keep their normal Vendor/AH value & quality rules!
+    local allowQuestDrop = dropCompleted and (isBagQuestItem == true)
+
     if completedQ and not greyOrphan then
         return {
             state = "COMPLETED",
-            canDrop = dropCompleted,
+            canDrop = allowQuestDrop,
             primaryQuest = completedQ,
-            tooltipText = "Quest completed: " .. FormatQuestLabel(completedQ) .. " (safe to drop)",
+            tooltipText = "Quest completed: " .. FormatQuestLabel(completedQ) .. (allowQuestDrop and " (safe to drop)" or ""),
             tooltipColor = { 0.30, 0.95, 0.45 },
         }
     end
@@ -518,9 +522,9 @@ function QuestIntel:EvaluateItem(itemID, itemName, isBagQuestItem, bagQuestID)
     if greyOrphan then
         return {
             state = "GREY_ORPHAN",
-            canDrop = dropCompleted,
+            canDrop = allowQuestDrop,
             primaryQuest = greyOrphan,
-            tooltipText = "Grey quest (not in log): " .. FormatQuestLabel(greyOrphan) .. (dropCompleted and " (safe to drop)" or ""),
+            tooltipText = "Grey quest (not in log): " .. FormatQuestLabel(greyOrphan) .. (allowQuestDrop and " (safe to drop)" or ""),
             tooltipColor = { 0.72, 0.72, 0.72 },
         }
     end

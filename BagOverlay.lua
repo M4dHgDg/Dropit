@@ -1878,7 +1878,7 @@ function BagOverlay:HookTooltips()
         end
 
         if dropRank then
-            if entry.isSafeQuestDrop then
+            if entry.isWorthlessQuestDrop then
                 tooltip:AddLine("|cFFF24038Low bag space: leftover quest item - drop this first!|r")
             else
                 tooltip:AddLine("|cFFF24038Low bag space: cheapest stack to drop!|r")

@@ -762,7 +762,7 @@ function LootSwap:RenderPlan(plan)
             self.verdictText:SetText("|cFFF24038Not worth it (-" .. Dropit:FormatMoney(math.abs(plan.delta)) .. " loss)|r")
         end
 
-        local dropSub = string.format("Bag %d | %s", d.bag + 1, d.isSafeQuestDrop and "Done Quest" or (d.pricing and d.pricing.valueSource or "Vendor"))
+        local dropSub = string.format("Bag %d | %s", d.bag + 1, d.isWorthlessQuestDrop and "Done Quest" or (d.pricing and d.pricing.valueSource or "Vendor"))
         local lootSub
         if l.isQuestItem then
             lootSub = "Quest"

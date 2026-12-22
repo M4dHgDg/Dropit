@@ -2,7 +2,7 @@
 ## Title: |cFFFFD100Dropit|r
 ## Notes: Smart low-bag-space drop helper, Loot Swap card & AH/Vendor sell colorizer for WoW Forever 1.60.1
 ## Author: M4dHgDg
-## Version: 1.4.3
+## Version: 1.5.0
 ## Category: Bags & Inventory
 ## IconTexture: 133633
 ## X-Curse-Project-ID: 1874778
@@ -19,4 +19,5 @@ BagOverlay.lua
 Settings.lua
 MinimapButton.lua
 LootSwap.lua
+QuickDrop.lua
 UI.lua

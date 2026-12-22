@@ -129,13 +129,24 @@ function Pricing:GetCacheEntryCount()
     return count
 end
 
-function Pricing:GetActivePriceSourcesSummary()
-    local sources = {}
-    if Auctionator and Auctionator.API and Auctionator.API.v1 then
-        sources[#sources + 1] = "Auctionator"
+function Pricing:GetPriceSourcePriority()
+    local p = Dropit.db and Dropit.db.ahPriceSourcePriority
+    if p == "AUCTIONATOR_FIRST" then
+        return "AUCTIONATOR_FIRST"
     end
-    if TSM_API and TSM_API.GetCustomPriceValue then
-        sources[#sources + 1] = "TSM"
+    return "TSM_FIRST"
+end
+
+function Pricing:GetActivePriceSourcesSummary()
+    local hasTSM = (TSM_API and TSM_API.GetCustomPriceValue) ~= nil
+    local hasAuct = (Auctionator and Auctionator.API and Auctionator.API.v1) ~= nil
+    local sources = {}
+    if self:GetPriceSourcePriority() == "AUCTIONATOR_FIRST" then
+        if hasAuct then sources[#sources + 1] = "Auctionator" end
+        if hasTSM then sources[#sources + 1] = "TSM" end
+    else
+        if hasTSM then sources[#sources + 1] = "TSM" end
+        if hasAuct then sources[#sources + 1] = "Auctionator" end
     end
     local cached = self:GetCacheEntryCount()
     if cached > 0 then
@@ -144,50 +155,71 @@ function Pricing:GetActivePriceSourcesSummary()
     if #sources == 0 then
         return "None (Vendor only)"
     end
-    return table.concat(sources, ", ")
+    return table.concat(sources, " -> ")
+end
+
+local TSM_PRICE_SOURCES = { "dbminbuyout", "dbmarket", "dbrecent", "dbregionmarketavg" }
+
+function Pricing:GetTSMPrice(itemLink, itemID)
+    if not (TSM_API and TSM_API.GetCustomPriceValue) then
+        return nil, nil
+    end
+    local itemString = nil
+    if itemLink and TSM_API.ToItemString then
+        local ok, str = pcall(TSM_API.ToItemString, itemLink)
+        if ok and str then
+            itemString = str
+        end
+    end
+    if not itemString and itemID then
+        itemString = "i:" .. tostring(itemID)
+    end
+    if not itemString then
+        return nil, nil
+    end
+    for _, src in ipairs(TSM_PRICE_SOURCES) do
+        local ok, price = pcall(TSM_API.GetCustomPriceValue, src, itemString)
+        if ok and type(price) == "number" and price > 0 then
+            return price, "TSM"
+        end
+    end
+    return nil, nil
+end
+
+function Pricing:GetAuctionatorPrice(itemLink, itemID)
+    if not (Auctionator and Auctionator.API and Auctionator.API.v1) then
+        return nil, nil
+    end
+    local api = Auctionator.API.v1
+    if itemLink and api.GetAuctionPriceByItemLink then
+        local ok, price = pcall(api.GetAuctionPriceByItemLink, Dropit.ADDON_NAME, itemLink)
+        if ok and type(price) == "number" and price > 0 then
+            return price, "Auctionator"
+        end
+    end
+    if itemID and api.GetAuctionPriceByItemID then
+        local ok, price = pcall(api.GetAuctionPriceByItemID, Dropit.ADDON_NAME, itemID)
+        if ok and type(price) == "number" and price > 0 then
+            return price, "Auctionator"
+        end
+    end
+    return nil, nil
 end
 
 -- Returns unitAHPrice (copper) or nil, sourceName or nil
 function Pricing:GetAuctionPrice(itemLink, itemID)
-    -- 1. Auctionator API v1 (most popular on WoW Forever 1.60.1)
-    if Auctionator and Auctionator.API and Auctionator.API.v1 then
-        local api = Auctionator.API.v1
-        if itemLink and api.GetAuctionPriceByItemLink then
-            local ok, price = pcall(api.GetAuctionPriceByItemLink, Dropit.ADDON_NAME, itemLink)
-            if ok and type(price) == "number" and price > 0 then
-                return price, "Auctionator"
-            end
-        end
-        if itemID and api.GetAuctionPriceByItemID then
-            local ok, price = pcall(api.GetAuctionPriceByItemID, Dropit.ADDON_NAME, itemID)
-            if ok and type(price) == "number" and price > 0 then
-                return price, "Auctionator"
-            end
-        end
-    end
-
-    -- 2. TradeSkillMaster (TSM) API
-    if TSM_API and TSM_API.GetCustomPriceValue then
-        local itemString = nil
-        if itemLink and TSM_API.ToItemString then
-            local ok, str = pcall(TSM_API.ToItemString, itemLink)
-            if ok and str then
-                itemString = str
-            end
-        end
-        if not itemString and itemID then
-            itemString = "i:" .. tostring(itemID)
-        end
-        if itemString then
-            local ok, price = pcall(TSM_API.GetCustomPriceValue, "dbminbuyout", itemString)
-            if ok and type(price) == "number" and price > 0 then
-                return price, "TSM"
-            end
-            ok, price = pcall(TSM_API.GetCustomPriceValue, "dbmarket", itemString)
-            if ok and type(price) == "number" and price > 0 then
-                return price, "TSM"
-            end
-        end
+    local price, source
+    if self:GetPriceSourcePriority() == "AUCTIONATOR_FIRST" then
+        price, source = self:GetAuctionatorPrice(itemLink, itemID)
+        if price then return price, source end
+        price, source = self:GetTSMPrice(itemLink, itemID)
+        if price then return price, source end
+    else
+        -- Default: TSM first (30-min desktop app updates), falling back seamlessly to Auctionator
+        price, source = self:GetTSMPrice(itemLink, itemID)
+        if price then return price, source end
+        price, source = self:GetAuctionatorPrice(itemLink, itemID)
+        if price then return price, source end
     end
 
     -- 3. Dropit's own passive C_AuctionHouse cache
