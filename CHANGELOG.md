@@ -2,6 +2,12 @@
 
 All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
 
+## [1.6.1] - 2026-12-23
+### Fixed
+- **Common (White) Miscellaneous Items on AH (`Pricing.lua`):** Tradeable white `Miscellaneous` items with a vendor sell price — such as Darkmoon Faire turn-ins (*Glowing Scorpid Blood*, *Evil Bat Eye*, *Vibrant Plume*, *Soft Bushy Tail*), Clams, Lockboxes, Pets, and custom Forever items — now check Auction House prices under the default `Common (Mats)` mode instead of being forced to Vendor. White equipment (Weapons, Armor, Ammo, Quivers) still go straight to Vendor.
+
+---
+
 ## [1.6.0] - 2026-12-22
 ### Added
 - **Vendor Quick-Sell Side Panel (`MerchantPanel.lua`):**

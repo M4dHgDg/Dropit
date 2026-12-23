@@ -5,7 +5,7 @@ ns.Dropit = Dropit
 _G.Dropit = Dropit
 
 Dropit.ADDON_NAME = ADDON_NAME
-Dropit.VERSION = "1.6.0"
+Dropit.VERSION = "1.6.1"
 
 -- 12.0 / Forever 1.60.1 combat & instance secret-value guard
 Dropit.IsSecret = issecretvalue or function() return false end
@@ -81,7 +81,7 @@ Dropit.AH_QUALITY_MODES = {
         id = "COMMON_MATS",
         label = "Common (Mats)",
         color = "FFFFE082",
-        desc = "Grey & white gear go to Vendor. White Trade Goods, Consumables, Recipes, Bags & Reagents still check AH.",
+        desc = "Grey & white gear/ammo go to Vendor. White Trade Goods, Consumables, Misc turn-ins, Recipes & Bags check AH.",
     },
     {
         id = "UNCOMMON",

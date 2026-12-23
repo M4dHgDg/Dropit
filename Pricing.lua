@@ -97,8 +97,15 @@ local function ApplyConsumableVendorFilter(result, item)
     return result
 end
 
--- Returns true if a Common (white) item is a crafting material, recipe, reagent, bag, enhancement,
--- or tradeable turn-in / repeatable quest item (e.g., Darkmoon Faire Vibrant Plume, Stranglethorn Pages)
+local WEAPON_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Weapon) or 2
+local ARMOR_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Armor) or 4
+local PROJECTILE_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Projectile) or 6
+local QUIVER_CLASS_ID = (Enum and Enum.ItemClass and Enum.ItemClass.Quiver) or 11
+
+-- Returns true if a Common (white) item should check AH prices under COMMON_MATS mode:
+-- Excludes white equipment (Weapons, Armor, Ammo, Quivers), while allowing Trade Goods, Consumables,
+-- Recipes, Reagents, Bags, Enhancements, tradeable Quest items, and Miscellaneous (e.g. Glowing Scorpid Blood,
+-- Darkmoon Faire turn-ins, Clams, Lockboxes, Pets, custom Forever items).
 function Pricing:IsCommonAHMaterial(item)
     if not item then
         return false
@@ -111,22 +118,24 @@ function Pricing:IsCommonAHMaterial(item)
             classID = cid
         end
     end
+    if classID == WEAPON_CLASS_ID
+        or classID == ARMOR_CLASS_ID
+        or classID == PROJECTILE_CLASS_ID
+        or classID == QUIVER_CLASS_ID
+    then
+        return false
+    end
     if classID == TRADEGOODS_CLASS_ID
         or classID == CONSUMABLE_CLASS_ID
         or classID == RECIPE_CLASS_ID
         or classID == REAGENT_CLASS_ID
         or classID == CONTAINER_CLASS_ID
         or classID == ITEM_ENHANCEMENT_CLASS_ID
+        or classID == MISC_CLASS_ID
     then
         return true
     end
-    -- Tradeable quest/reputation turn-in items (Darkmoon Faire plumes/tails/eyes, pages, etc.)
-    if (not item.isBound) and (
-        item.isQuestItem
-        or classID == QUEST_CLASS_ID
-        or item.questIntel ~= nil
-        or (classID == MISC_CLASS_ID and (not item.vendorUnit or item.vendorUnit <= 0))
-    ) then
+    if (not item.isBound) and (item.isQuestItem or classID == QUEST_CLASS_ID or item.questIntel ~= nil) then
         return true
     end
     return false
