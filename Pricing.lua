@@ -31,9 +31,66 @@ function Pricing:IsConsumableItem(item)
     return classID == CONSUMABLE_CLASS_ID
 end
 
+local NON_MANA_CLASSES = {
+    ROGUE = true,
+    WARRIOR = true,
+}
+
+local MANA_DRINK_PATTERNS = {
+    "mana potion",
+    "mana draught",
+    "spring water",
+    "fresh water",
+    "purified water",
+    "bottled water",
+    "sparkling water",
+    "crystal water",
+    "glacier water",
+    "mineral water",
+    "bubbling water",
+    "melon juice",
+    "sweet nectar",
+    "moonberry juice",
+    "morning glory dew",
+    "ice cold milk",
+}
+
+local FISHING_LURE_ITEMS = {
+    [6529] = true, -- Shiny Bauble
+    [6530] = true, -- Nightcrawlers
+    [6532] = true, -- Bright Baubles
+    [6533] = true, -- Aquadynamic Fish Attractor
+    [7307] = true, -- Flesh Eating Worm
+}
+
+-- Returns true when a consumable is disposable/useless for the current player's class
+-- (e.g., fishing lures, or Mana Potions & pure mana drinks on Rogue / Warrior)
+function Pricing:IsSellableConsumableForPlayer(item)
+    if not item then
+        return false
+    end
+    if item.itemID and FISHING_LURE_ITEMS[item.itemID] then
+        return true
+    end
+    local playerClass = UnitClass and select(2, UnitClass("player")) or nil
+    if playerClass and NON_MANA_CLASSES[playerClass] and type(item.name) == "string" and item.name ~= "" then
+        local lower = string.lower(item.name)
+        if not lower:find("rejuvenation", 1, true) and not lower:find("heal", 1, true) then
+            for _, pat in ipairs(MANA_DRINK_PATTERNS) do
+                if lower:find(pat, 1, true) then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
 local function ApplyConsumableVendorFilter(result, item)
     local skipConsumables = (Dropit.db == nil) or (Dropit.db.skipVendorConsumables ~= false)
-    if result.category == "VENDOR" and skipConsumables and Pricing:IsConsumableItem(item) then
+    if result.category == "VENDOR" and skipConsumables and Pricing:IsConsumableItem(item)
+        and not Pricing:IsSellableConsumableForPlayer(item)
+    then
         result.category = "NONE"
         result.reason = "Consumable"
     end

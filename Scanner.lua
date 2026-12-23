@@ -544,6 +544,9 @@ function Scanner:Refresh(immediate)
         if Dropit.QuickDrop then
             Dropit.QuickDrop:Update(scan)
         end
+        if Dropit.MerchantPanel then
+            Dropit.MerchantPanel:Update(scan)
+        end
         if Dropit.BagOverlay then
             Dropit.BagOverlay:UpdateAllBags()
             Dropit.BagOverlay:UpdateToggleButtons()
@@ -652,8 +655,14 @@ function Scanner:Init()
         elseif event == "MERCHANT_SHOW" then
             Dropit.state.merchantOpen = true
             Scanner:Refresh(true)
+            if Dropit.MerchantPanel then
+                Dropit.MerchantPanel:OnMerchantShow()
+            end
         elseif event == "MERCHANT_CLOSED" then
             Dropit.state.merchantOpen = false
+            if Dropit.MerchantPanel then
+                Dropit.MerchantPanel:OnMerchantClosed()
+            end
             Scanner:Refresh(true)
         elseif event == "MERCHANT_UPDATE" then
             if Dropit.BagOverlay then

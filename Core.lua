@@ -5,7 +5,7 @@ ns.Dropit = Dropit
 _G.Dropit = Dropit
 
 Dropit.ADDON_NAME = ADDON_NAME
-Dropit.VERSION = "1.5.0"
+Dropit.VERSION = "1.6.0"
 
 -- 12.0 / Forever 1.60.1 combat & instance secret-value guard
 Dropit.IsSecret = issecretvalue or function() return false end
@@ -27,6 +27,15 @@ Dropit.DEFAULTS = {
     sellHelperActive = false,        -- Manual toggle state for bag colorizer button
     autoSellHelperAtMerchant = true, -- Automatically show AH/Vendor colors when a shop opens
     autoSellHelperAtAH = true,       -- Automatically show AH/Vendor colors when the Auction House opens
+    enableMerchantPanel = true,      -- Show docked Vendor quick-sell panel beside MerchantFrame
+    merchantFilters = {              -- Persistent quick-exclude filters for the Vendor panel
+        removeCloths = false,
+        removeReagents = false,
+        removeAmmo = false,
+        removeConsumables = false,
+        removeTradeGoods = false,
+        removeUncommonPlus = false,
+    },
     contextOrbitAnimation = true,    -- Animated orbit on Vendor items in Shop & AH items at Auction House
     ahColorId = "CYAN",              -- Configurable AH highlight color (default Cyan)
     vendorColorId = "YELLOW",        -- Configurable Vendor highlight color (default Yellow)
@@ -257,11 +266,6 @@ Dropit.PROFESSION_TOOLS = {
     [19972]  = true, -- Lucky Fishing Hat
     [19969]  = true, -- Nat Pagle's Extreme Anglin' Boots
     [19979]  = true, -- Hook of the Master Angler
-    [6529]   = true, -- Shiny Bauble
-    [6530]   = true, -- Nightcrawlers
-    [6532]   = true, -- Bright Baubles
-    [6533]   = true, -- Aquadynamic Fish Attractor
-    [7307]   = true, -- Flesh Eating Worm
     -- Rogue Poisons & Powders
     [6947]   = true, -- Instant Poison
     [6949]   = true, -- Instant Poison II
@@ -968,6 +972,11 @@ function Dropit:RegisterSlashCommands()
                 if Dropit.QuickDrop then Dropit.QuickDrop:Update(Dropit.state.lastScan) end
                 if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
             end
+        elseif cmd == "vendorpanel" or cmd == "shop" then
+            Dropit.db.enableMerchantPanel = not (Dropit.db.enableMerchantPanel ~= false)
+            Dropit:Print("Vendor quick-sell side panel: " .. (Dropit.db.enableMerchantPanel and "|cFF33E66BON|r" or "|cFFFF4444OFF|r"))
+            if Dropit.MerchantPanel then Dropit.MerchantPanel:Update(Dropit.state.lastScan) end
+            if Dropit.SettingsPanel then Dropit.SettingsPanel:Refresh() end
         elseif cmd == "lootswap" then
             Dropit.db.enableLootSwap = not Dropit.db.enableLootSwap
             Dropit:Print("Loot Swap card (when bags are full): " .. (Dropit.db.enableLootSwap and "|cFF33E66BON|r" or "|cFFFF4444OFF|r"))
@@ -1070,6 +1079,7 @@ function Dropit:RegisterSlashCommands()
             Dropit:Print("  |cFFFFD100/dropit contextorbit|r - Toggle animated orbit in Shop (Vendor) & AH (AH)")
             Dropit:Print("  |cFFFFD100/dropit alert|r - Toggle low bag space alert when looting")
             Dropit:Print("  |cFFFFD100/dropit quickdrop [move|reset]|r - Toggle or reposition floating Quick-Drop button")
+            Dropit:Print("  |cFFFFD100/dropit vendorpanel|r - Toggle Vendor quick-sell panel beside shops")
             Dropit:Print("  |cFFFFD100/dropit lootswap|r - Toggle Loot Swap card when bags are full")
             Dropit:Print("  |cFFFFD100/dropit ahcut|r - Toggle 5% AH fee deduction")
             Dropit:Print("  |cFFFFD100/dropit alpha <10-75>|r - Set tint opacity % (default: 15)")
@@ -1118,6 +1128,9 @@ if bootFrame then
             end
             if Dropit.QuickDrop then
                 Dropit.QuickDrop:Init()
+            end
+            if Dropit.MerchantPanel then
+                Dropit.MerchantPanel:Init()
             end
             if Dropit.QuestIntel then
                 Dropit.QuestIntel:Init()

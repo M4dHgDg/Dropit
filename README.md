@@ -33,7 +33,8 @@ Smart bag-space drop helper, Ctrl+Shift+Click item locker, full-bag Loot Swap ca
 - Displays a **small gold padlock** in the bottom-left corner of the slot.
 - Locked items are excluded from both drop highlights and AH/Vendor sell highlights, and locks persist per character across bag sorts and reloads.
 
-### 4. Auto Shop & Auction House Mode + Context Animated Orbit
+### 4. Vendor Quick-Sell Side Panel, Auto Shop/AH Mode & Context Orbit
+- **Vendor Quick-Sell Side Panel:** Opening any Shop/Vendor automatically docks a compact item grid beside the shop showing **only** your unlocked `Vendor`-flagged items (with total value). Click any icon to sell immediately, `Ctrl + Shift + Click` to lock it, or use **`Sell All`** (safe batching + 2-click safety confirmation when Uncommon+ items are included). Toggleable in Settings or `/dropit vendorpanel`.
 - Opening **any Shop/Vendor** or the **Auction House** (including **Auctionator's Selling tab**) automatically highlights sellable, unlocked items across your main bags **and Reagent Bag** — and in shops, also highlights profitable vendor items worth flipping on the Auction House (plus Buyback items).
 - **Context Animated Orbit** (configurable in Settings, ON by default):
   - At a **Shop/Vendor**: all **Vendor-recommended** items in your bags get an animated orbiting glow in your configured Vendor color!
@@ -82,6 +83,7 @@ Make sure `Dropit.toc` is directly inside `...\AddOns\Dropit\Dropit.toc`.
 | `/dropit minprofit <val>` | Set minimum AH profit in copper or `g/s/c` (e.g. `20`, `2s50c`; default: `20c`) |
 | `/dropit alert` | Toggle low bag space loot alert (on-screen & chat) |
 | `/dropit quickdrop [move\|reset]` | Toggle or reposition the floating Quick-Drop button |
+| `/dropit vendorpanel` | Toggle the Vendor quick-sell panel beside Shop windows |
 | `/dropit lootswap` | Toggle full-bag Loot Swap card & zero-loss combine/move helper |
 | `/dropit contextorbit` | Toggle animated orbit in Shop (Vendor) & Auction House (AH) |
 | `/dropit ahcut` | Toggle 5% AH fee deduction |

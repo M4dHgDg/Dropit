@@ -619,7 +619,7 @@ function SettingsPanel:Init()
     addRefresher(function() ahSlider:Refresh() end)
 
     local cbCut = CreateCheckbox(
-        profitCard, 296, -50,
+        profitCard, 296, -42,
         "Deduct 5% Auction House cut",
         function() return Dropit.db and Dropit.db.includeAHCut ~= false end,
         function(v)
@@ -628,6 +628,17 @@ function SettingsPanel:Init()
         end
     )
     addRefresher(function() cbCut:Refresh() end)
+
+    local cbMerchantPanel = CreateCheckbox(
+        profitCard, 296, -66,
+        "Show Vendor quick-sell panel beside Shops",
+        function() return Dropit.db and Dropit.db.enableMerchantPanel ~= false end,
+        function(v)
+            Dropit.db.enableMerchantPanel = v
+            if Dropit.MerchantPanel then Dropit.MerchantPanel:Update(Dropit.state.lastScan) end
+        end
+    )
+    addRefresher(function() cbMerchantPanel:Refresh() end)
 
     local minProfitLabel = profitCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     minProfitLabel:SetPoint("TOPLEFT", profitCard, "TOPLEFT", 16, -92)
@@ -1060,7 +1071,7 @@ function SettingsPanel:Init()
 
     local lockHint = dataCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     lockHint:SetPoint("TOPLEFT", dataCard, "TOPLEFT", 16, -38)
-    lockHint:SetText("Hold |cFFFFD100Ctrl + Shift + Left-Click|r on any bag item to lock/unlock it (excluded from sell & drop hints).")
+    lockHint:SetText("Use |cFFFFD100Alt + Left-Click|r (outside AH) or |cFFFFD100Ctrl + Shift + Left-Click|r on any bag item to lock/unlock it.")
 
     local clearLockBtn = CreateChoiceButton(dataCard, 174, 24, "")
     clearLockBtn:SetPoint("TOPLEFT", dataCard, "TOPLEFT", 16, -64)

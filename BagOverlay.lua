@@ -547,6 +547,29 @@ function BagOverlay:ApplySellPreviewToOverlay(overlay, quality, category)
     overlay:Show()
 end
 
+function BagOverlay:ApplyVendorRowOverlay(overlay, quality, animateOrbit)
+    if not overlay then
+        return
+    end
+    local c = Dropit:GetVendorColor()
+    SetLockVisible(overlay, false)
+    ApplySubtleStyle(overlay, c.r, c.g, c.b, 0.85, c.tag, nil, nil, nil, false, quality or 1)
+    overlay:Show()
+    local contextOrbit = (Dropit.db == nil) or (Dropit.db.contextOrbitAnimation ~= false)
+    local allowOrbit = animateOrbit and contextOrbit and (Dropit:GetRarityIndicatorStyle() ~= "CORNER_TAG")
+    if allowOrbit then
+        StartOverlayAnimation(overlay, "ORBIT", c.r, c.g, c.b, 0.95)
+    end
+end
+
+function BagOverlay:StopRowOverlay(overlay)
+    if not overlay then
+        return
+    end
+    StopOverlayAnimation(overlay)
+    overlay:Hide()
+end
+
 function BagOverlay:ApplyDropThemeToOverlay(overlay, theme, intensity, tagText, tagR, tagG, tagB)
     theme = theme or Dropit:GetDropTheme()
     local scale = intensity or 1.0
@@ -590,7 +613,23 @@ function BagOverlay:CreatePreviewOverlay(parentIconFrame)
     return GetOrCreateSlotOverlay(parentIconFrame)
 end
 
--- Hook Ctrl+Shift+LeftClick on Blizzard bag buttons to lock/unlock items safely
+-- Supports Ctrl+Shift+LeftClick everywhere, PLUS single-hand Alt+LeftClick outside the Auction House
+-- (so Alt+Click never conflicts with Auctionator / TSM posting or searching at the Auction House).
+local function IsBagLockClickModifier()
+    if IsControlKeyDown and IsControlKeyDown() and IsShiftKeyDown and IsShiftKeyDown() then
+        return true
+    end
+    if IsAltKeyDown and IsAltKeyDown()
+        and not (IsControlKeyDown and IsControlKeyDown())
+        and not (IsShiftKeyDown and IsShiftKeyDown())
+        and not (Dropit.IsAuctionHouseVisible and Dropit:IsAuctionHouseVisible())
+    then
+        return true
+    end
+    return false
+end
+
+-- Hook Ctrl+Shift+LeftClick / Alt+LeftClick on Blizzard bag buttons to lock/unlock items safely
 local function EnsureButtonClickHook(itemButton)
     if not itemButton or hookedButtons[itemButton] or not itemButton.HookScript then
         return
@@ -601,10 +640,7 @@ local function EnsureButtonClickHook(itemButton)
     local stackSplitWasOpen = false
 
     itemButton:HookScript("PreClick", function(_, mouseButton)
-        if mouseButton == "LeftButton"
-            and IsControlKeyDown and IsControlKeyDown()
-            and IsShiftKeyDown and IsShiftKeyDown()
-        then
+        if mouseButton == "LeftButton" and IsBagLockClickModifier() then
             dressUpWasOpen = (DressUpFrame and DressUpFrame:IsShown()) == true
             stackSplitWasOpen = (StackSplitFrame and StackSplitFrame:IsShown()) == true
         else
@@ -617,7 +653,7 @@ local function EnsureButtonClickHook(itemButton)
         if mouseButton ~= "LeftButton" then
             return
         end
-        if not (IsControlKeyDown and IsControlKeyDown() and IsShiftKeyDown and IsShiftKeyDown()) then
+        if not IsBagLockClickModifier() then
             return
         end
         if not self.GetBagID or not self.GetID then
@@ -1868,7 +1904,16 @@ function BagOverlay:HookTooltips()
             end
             tooltip:AddDoubleLine("|cFFFFD100Dropit:|r", recText)
         elseif qi then
-            local statusLabel = qi.canDrop and "|cFFF24038Safe to drop|r" or "|cFFFFD100Has a use|r"
+            local statusLabel
+            if qi.canDrop then
+                statusLabel = "|cFFF24038Safe to drop|r"
+            elseif qi.state == "ACTIVE" or qi.state == "ACTIVE_GREY" or qi.state == "FUTURE" then
+                statusLabel = "|cFFFFD100Has a use|r"
+            elseif p and p.reason and p.reason ~= "Unsellable" then
+                statusLabel = "|cFF999999Protected (" .. p.reason .. ")|r"
+            else
+                statusLabel = "|cFF999999Quest info|r"
+            end
             tooltip:AddDoubleLine("|cFFFFD100Dropit:|r", statusLabel)
         end
 

@@ -2,6 +2,25 @@
 
 All notable changes to **Dropit** (WoW Forever 1.60.1 / `Interface: 16001`) are documented in this file.
 
+## [1.6.0] - 2026-12-22
+### Added
+- **Vendor Quick-Sell Side Panel (`MerchantPanel.lua`):**
+  - Automatically docks beside the Shop (`MerchantFrame`) whenever you have unlocked `VENDOR`-flagged items in your bags — no more hunting through bags!
+  - **Row-by-Row List (Descending by Rarity):** Displays items sorted Epic → Rare → Uncommon → Common → Poor with both **Vendor (`V:`)** and **Auction House (`AH:`)** stack prices side-by-side on every row, and renders each item icon with your exact configured Vendor highlight style and orbiting animation!
+  - **Safe `Select None` Default + Left-Click Checkboxes:** Opens with `0` items selected by default. **Left-Click** any row (or its top-left checkbox) to select/unselect items for **`Sell All Selected`**, **Right-Click** to sell a single stack immediately, or use the quick **`Select All` / `Grey` / `None`** buttons.
+  - **6 Persistent Quick-Exclude Filters:** Built-in 2-row filter strip for **`No Cloth`**, **`No Reagents`**, **`No Ammo`**, **`No Food/Pots`**, **`No Mats`**, and **`No Green+`** (locked items are always excluded automatically).
+  - **Native Vendor Cursor & Safe Selling:** Hovering shows Blizzard's native gold coin-bag sell cursor (`ShowContainerSellCursor`) + full tooltip + bag highlight; **`Sell All Selected`** sells checked items in safe 12-item batches with 2-click confirmation whenever Uncommon+ items are selected.
+  - Toggleable under **Settings → Sell & AH** (`Show Vendor quick-sell panel beside Shops`) or `/dropit vendorpanel`.
+- **Single-Hand `Alt + Left-Click` Item Locking:** You can now lock/unlock items with either **`Alt + Left-Click`** (outside the Auction House, so it never conflicts with Auctionator/TSM posting) or **`Ctrl + Shift + Left-Click`** anywhere.
+- **Class-Smart Consumable & Fishing Lure Filtering:**
+  - Disposable fishing lures (*Nightcrawlers*, *Shiny Bauble*, *Bright Baubles*, *Aquadynamic Fish Attractor*, *Flesh Eating Worm*) are now sellable and droppable (Fishing Poles & fishing gear stay protected).
+  - Non-mana classes (**Rogue** & **Warrior**) no longer protect **Mana Potions** and pure **mana drinks/water** — they cleanly flag for Vendor/AH and can be dropped or quick-sold!
+
+### Fixed
+- **Protected Item Tooltip Wording (`BagOverlay.lua`):** Protected non-quest items with an old grey/completed quest link now display their actual protection status (`Protected (...)`) instead of a misleading `Has a use` label.
+
+---
+
 ## [1.5.0] - 2026-12-22
 ### Added
 - **Floating Quick-Drop HUD Button (`QuickDrop.lua`):**
